@@ -21,9 +21,15 @@ Integration rules (each one prevents a class of Dash breakage):
 
 from __future__ import annotations
 
+import json
+import logging
+import os
+
 import dash
+import redis
 from dash import callback, ctx, clientside_callback
 from dash.dependencies import Input, Output, State, ALL
+from flask_login import current_user
 
 from app import augur
 import cache_manager.url_state as url_state
@@ -37,19 +43,45 @@ from models import SearchItem
 # -----------------------------------------------------------------------------
 
 
+def _load_user_groups() -> dict:
+    """Saved repo groups for the logged-in user (``{}`` when unavailable)."""
+    if not current_user.is_authenticated:
+        return {}
+    users_cache = redis.StrictRedis(
+        host=os.getenv("REDIS_SERVICE_USERS_HOST", "redis-users"),
+        port=6379,
+        password=os.getenv("REDIS_PASSWORD", ""),
+        decode_responses=True,
+    )
+    try:
+        users_cache.ping()
+        if users_cache.exists(f"{current_user.get_id()}_groups"):
+            return json.loads(users_cache.get(f"{current_user.get_id()}_groups"))
+    except redis.exceptions.ConnectionError:
+        logging.error("SHARE: Could not connect to users-cache for user groups.")
+    return {}
+
+
 def _split_selection(selection: list[str] | None) -> tuple[list[int], list[str]]:
     """Split a searchbar selection into ``(repo_ids, org_names)``.
 
     Repos are numeric values, orgs are not (see ``SearchItem.from_id``).
     Keeping orgs separate lets a shared link restore the single org pill —
     not its expanded repos — and re-resolve the org's membership on load.
+    Non-org names are saved user groups, which are per-user and can't be
+    re-resolved by anyone else, so they are expanded into repo ids here.
     """
     repo_ids, org_names = [], []
+    groups = None
     for v in selection or []:
         if SearchItem.from_id(v) == SearchItem.REPO:
             repo_ids.append(int(v))
-        else:
+        elif augur.is_org(v):
             org_names.append(v)
+        else:
+            if groups is None:
+                groups = _load_user_groups()
+            repo_ids.extend(int(r) for r in groups.get(v, []))
     return repo_ids, org_names
 
 
@@ -82,7 +114,9 @@ def _resolve_selection(repo_ids: list[int], org_names: list[str]) -> tuple[list[
     """
     options, values, missing = [], [], []
 
-    for rid in repo_ids:
+    # dict.fromkeys dedupes a crafted payload while preserving order —
+    # duplicate option values break the Mantine MultiSelect.
+    for rid in dict.fromkeys(repo_ids):
         git_url = augur.repo_id_to_git(rid)
         if git_url:
             label = git_url[8:] if git_url.startswith("https://") else git_url
@@ -91,7 +125,7 @@ def _resolve_selection(repo_ids: list[int], org_names: list[str]) -> tuple[list[
         else:
             missing.append(rid)
 
-    for org in org_names:
+    for org in dict.fromkeys(org_names):
         if augur.is_org(org):
             options.append({"value": org, "label": org})
             values.append(org)
