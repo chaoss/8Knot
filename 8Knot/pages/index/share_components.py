@@ -21,8 +21,6 @@ def create_share_modal() -> html.Div:
             # Channel for URL-loaded share payloads; feeds the existing
             # search flow instead of writing `repo-choices` directly.
             dcc.Store(id="share-loaded-state", data=None),
-            # No-op output target for the clientside scroll-to-anchor callback.
-            dcc.Store(id="share-scroll-dummy", data=None),
             # Feedback when a shared link fails to load (invalid/removed).
             dbc.Alert(
                 "",

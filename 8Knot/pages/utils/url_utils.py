@@ -1,8 +1,7 @@
 """
 Pure URL helpers for the shareable-link system.
 
-String composition and parsing only — no Dash coupling and no knowledge of
-which graphs exist (that domain logic lives in ``graph_registry.py``).
+String composition and parsing only — no Dash coupling.
 """
 
 from __future__ import annotations
@@ -13,8 +12,8 @@ from urllib.parse import parse_qs, urlsplit
 def compose_share_url(base: str, encoded_state: str, pathname: str, anchor: str | None) -> str:
     """Assemble ``<base><pathname>?state=<blob>[#anchor]``.
 
-    ``anchor`` is the target graph card's DOM id (``f"{page}-{viz_id}"``) so the
-    browser-side scroll handler can land on the exact graph.
+    ``anchor`` is the target graph card's DOM id (``VisualizationAIO``'s nav id)
+    so the browser-side scroll handler can land on the exact graph.
     """
     frag = f"#{anchor}" if anchor else ""
     return f"{base.rstrip('/')}{pathname}?state={encoded_state}{frag}"

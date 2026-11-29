@@ -12,8 +12,10 @@ CURRENT_VERSION = 1
 
 # The ?state= blob is attacker-controlled. Cap the decompressed size (zip-bomb
 # guard) and the encoded input itself; a legitimate 200-repo payload is < 1 KiB.
+# The encoded cap also bounds what we generate: gunicorn rejects request lines
+# over 4094 bytes (its default limit_request_line), so a longer link would 400.
 MAX_DECODED_BYTES = 64 * 1024
-MAX_ENCODED_LEN = 16 * 1024
+MAX_ENCODED_LEN = 4000
 
 # Caps on payload collections — bounds the work a crafted link can cause.
 _MAX_REPO_IDS = 10_000
@@ -42,14 +44,14 @@ def _migrate(payload: dict) -> dict | None:
 
 
 def encode_state(
-    repo_ids: list[int], org_names: list[str], pathname: str, graph_id: str | None, filters: dict | None = None
+    repo_ids: list[int], org_names: list[str], pathname: str, anchor: str | None, filters: dict | None = None
 ) -> str:
     payload = {
         "v": CURRENT_VERSION,
         "repo_ids": repo_ids,
         "org_names": org_names,
         "pathname": pathname,
-        "graph_id": graph_id,
+        "anchor": anchor,
         "filters": filters or {},
     }
     raw = json.dumps(payload, separators=(",", ":")).encode()
@@ -66,8 +68,8 @@ def _is_valid_shape(p: dict) -> bool:
     """
     if not isinstance(p.get("pathname"), str):
         return False
-    gid = p.get("graph_id")
-    if gid is not None and not isinstance(gid, str):
+    anchor = p.get("anchor")
+    if anchor is not None and not isinstance(anchor, str):
         return False
     repo_ids = p.get("repo_ids", [])
     if not isinstance(repo_ids, list) or len(repo_ids) > _MAX_REPO_IDS:
