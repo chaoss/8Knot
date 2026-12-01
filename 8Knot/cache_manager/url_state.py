@@ -19,7 +19,7 @@ MAX_ENCODED_LEN = 4000
 
 # Caps on payload collections — bounds the work a crafted link can cause.
 _MAX_REPO_IDS = 10_000
-_MAX_ORG_NAMES = 1_000
+_MAX_ORG_IDS = 1_000
 
 # Maps an OLD version -> a function upgrading a payload by one version (must
 # bump "v"). decode_state walks this chain, so bumping CURRENT_VERSION does not
@@ -44,12 +44,12 @@ def _migrate(payload: dict) -> dict | None:
 
 
 def encode_state(
-    repo_ids: list[int], org_names: list[str], pathname: str, anchor: str | None, filters: dict | None = None
+    repo_ids: list[int], org_ids: list[int], pathname: str, anchor: str | None, filters: dict | None = None
 ) -> str:
     payload = {
         "v": CURRENT_VERSION,
         "repo_ids": repo_ids,
-        "org_names": org_names,
+        "org_ids": org_ids,
         "pathname": pathname,
         "anchor": anchor,
         "filters": filters or {},
@@ -76,10 +76,10 @@ def _is_valid_shape(p: dict) -> bool:
         return False
     if not all(isinstance(r, int) and not isinstance(r, bool) for r in repo_ids):
         return False
-    org_names = p.get("org_names", [])
-    if not isinstance(org_names, list) or len(org_names) > _MAX_ORG_NAMES:
+    org_ids = p.get("org_ids", [])
+    if not isinstance(org_ids, list) or len(org_ids) > _MAX_ORG_IDS:
         return False
-    if not all(isinstance(o, str) for o in org_names):
+    if not all(isinstance(o, int) and not isinstance(o, bool) for o in org_ids):
         return False
     if not isinstance(p.get("filters", {}), dict):
         return False

@@ -218,7 +218,8 @@ class CollectOSSManager:
                             r.repo_git,
                             r.repo_id,
                             r.repo_name,
-                            rg.rg_name
+                            rg.rg_name,
+                            rg.repo_group_id
                         FROM
                             repo r
                         JOIN repo_groups rg
@@ -255,6 +256,11 @@ class CollectOSSManager:
         df_lower_repo_names["rg_name"] = df_lower_repo_names["rg_name"].apply(str.lower)
         self.org_name_to_repos_dict = df_lower_repo_names.groupby("rg_name")["repo_id"].apply(list).to_dict()
         self.org_names = list(self.org_name_to_repos_dict.keys())
+
+        # map orgs to/from their stable repo_group_id (survives org renames)
+        df_org_ids = df_lower_repo_names[["rg_name", "repo_group_id"]].drop_duplicates()
+        self.org_name_to_id = pd.Series(df_org_ids.repo_group_id.values, index=df_org_ids["rg_name"]).to_dict()
+        self.org_id_to_name = pd.Series(df_org_ids.rg_name.values, index=df_org_ids["repo_group_id"]).to_dict()
 
         # create a dictionary that maps the github url to the repo_id in database
         df_repo_git_id = df_search_bar.copy()
@@ -299,6 +305,28 @@ class CollectOSSManager:
             [int] | None: repo_ids or None
         """
         return self.org_name_to_repos_dict[org]
+
+    def org_to_id(self, org):
+        """Returns the repo_group_id of an org.
+
+        Args:
+            org (str): name of org
+
+        Returns:
+            int | None: repo_group_id or None
+        """
+        return self.org_name_to_id.get(org)
+
+    def org_id_to_org(self, org_id):
+        """Returns the current name of the org with the given repo_group_id.
+
+        Args:
+            org_id (int): repo_group_id of org
+
+        Returns:
+            str | None: name of org or None
+        """
+        return self.org_id_to_name.get(org_id)
 
     def is_org(self, org):
         """Checks if org name in set of known org names
