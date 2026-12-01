@@ -62,27 +62,29 @@ def _load_user_groups() -> dict:
     return {}
 
 
-def _split_selection(selection: list[str] | None) -> tuple[list[int], list[str]]:
-    """Split a searchbar selection into ``(repo_ids, org_names)``.
+def _split_selection(selection: list[str] | None) -> tuple[list[int], list[int]]:
+    """Split a searchbar selection into ``(repo_ids, org_ids)``.
 
     Repos are numeric values, orgs are not (see ``SearchItem.from_id``).
     Keeping orgs separate lets a shared link restore the single org pill —
-    not its expanded repos — and re-resolve the org's membership on load.
+    not its expanded repos — and re-resolve the org's membership on load,
+    so the link follows the org as repos move in or out of it. Orgs are
+    stored by repo_group_id, not name, so the link survives an org rename.
     Non-org names are saved user groups, which are per-user and can't be
     re-resolved by anyone else, so they are expanded into repo ids here.
     """
-    repo_ids, org_names = [], []
+    repo_ids, org_ids = [], []
     groups = None
     for v in selection or []:
         if SearchItem.from_id(v) == SearchItem.REPO:
             repo_ids.append(int(v))
         elif augur.is_org(v):
-            org_names.append(v)
+            org_ids.append(int(augur.org_to_id(v)))
         else:
             if groups is None:
                 groups = _load_user_groups()
             repo_ids.extend(int(r) for r in groups.get(v, []))
-    return repo_ids, org_names
+    return repo_ids, org_ids
 
 
 def _build_share_url(selection: list[str], pathname: str, href: str, anchor: str | None) -> str | None:
@@ -92,11 +94,11 @@ def _build_share_url(selection: list[str], pathname: str, href: str, anchor: str
     both the URL fragment and the graph identifier in the payload. Returns
     None when the selection is too large to fit in a link.
     """
-    repo_ids, org_names = _split_selection(selection)
+    repo_ids, org_ids = _split_selection(selection)
     base_url = url_utils.extract_base_url(href)
     encoded = url_state.encode_state(
         repo_ids=repo_ids,
-        org_names=org_names,
+        org_ids=org_ids,
         pathname=pathname,
         anchor=anchor,
     )
@@ -105,7 +107,7 @@ def _build_share_url(selection: list[str], pathname: str, href: str, anchor: str
     return url_utils.compose_share_url(base_url, encoded, pathname, anchor)
 
 
-def _resolve_selection(repo_ids: list[int], org_names: list[str]) -> tuple[list[dict], list[str], list[int | str]]:
+def _resolve_selection(repo_ids: list[int], org_ids: list[int]) -> tuple[list[dict], list[str], list[int]]:
     """Rebuild searchbar ``(options, values, missing)`` from a decoded payload.
 
     Each present item needs a matching ``{value, label}`` option because
@@ -125,12 +127,13 @@ def _resolve_selection(repo_ids: list[int], org_names: list[str]) -> tuple[list[
         else:
             missing.append(rid)
 
-    for org in dict.fromkeys(org_names):
-        if augur.is_org(org):
+    for oid in dict.fromkeys(org_ids):
+        org = augur.org_id_to_org(oid)
+        if org:
             options.append({"value": org, "label": org})
             values.append(org)
         else:
-            missing.append(org)
+            missing.append(oid)
 
     return options, values, missing
 
@@ -219,8 +222,8 @@ def handle_share_url(search):
         return None, True, "This shared link is in an outdated or invalid format."
 
     repo_ids = state.get("repo_ids", [])
-    org_names = state.get("org_names", [])
-    options, values, missing = _resolve_selection(repo_ids, org_names)
+    org_ids = state.get("org_ids", [])
+    options, values, missing = _resolve_selection(repo_ids, org_ids)
 
     if not values:
         return None, True, "None of the repositories/organizations in this link are available on this instance."
@@ -235,7 +238,7 @@ def handle_share_url(search):
         warnings.append("The graph referenced by this link no longer exists.")
 
     if missing:
-        total = len(repo_ids) + len(org_names)
+        total = len(repo_ids) + len(org_ids)
         warnings.append(
             f"Loaded {len(values)} of {total} selections. {len(missing)} are no longer available on this instance."
         )
