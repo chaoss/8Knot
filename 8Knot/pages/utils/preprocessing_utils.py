@@ -1,3 +1,9 @@
+import pandas as pd
+import polars as pl
+
+TIMESTAMP_FORMAT = "%Y-%m-%d %H:%M:%S%.f"
+TRUNCATE_EVERY = {"D": "1d", "W": "1w", "M": "1mo", "Y": "1y"}
+
 ACTION_NAMES = {
     "pull_request_open": "PR Opened",
     "pull_request_comment": "PR Comment",
@@ -30,6 +36,34 @@ def contributors_df_action_naming(df):
     df["cntrb_id"] = df["cntrb_id"].astype(str)  # contributor ids to strings
     df.rename(columns={"action": "Action"}, inplace=True)
     return df
+
+
+def contributors_df_action_naming_pl(df: pl.DataFrame) -> pl.DataFrame:
+    """Polars version of contributors_df_action_naming: display action names, null cntrb_id -> "None"."""
+    return df.with_columns(
+        pl.col("action").replace(ACTION_NAMES),
+        pl.col("cntrb_id").cast(pl.String).fill_null("None"),
+    ).rename({"action": "Action"})
+
+
+def parse_cache_timestamp(column: str, time_zone: str | None = None) -> pl.Expr:
+    """Parse a cache timestamp column. The cache stores UTC as text, either naive or with a "+00" suffix."""
+    return pl.col(column).str.strip_suffix("+00").str.to_datetime(TIMESTAMP_FORMAT, time_zone=time_zone)
+
+
+def filter_date_range(df: pl.DataFrame, column: str, start_date, end_date) -> pl.DataFrame:
+    """Keep rows whose text timestamp falls within inclusive date bounds; the column itself is left unchanged."""
+    if start_date is None and end_date is None:
+        return df
+    # parse the text timestamps once into a temporary column, filter on it, then drop it
+    parsed = "__parsed_timestamp"
+    timestamp = pl.col(parsed)
+    bounds = []
+    if start_date is not None:
+        bounds.append(timestamp >= pd.to_datetime(start_date, utc=True).to_pydatetime())
+    if end_date is not None:
+        bounds.append(timestamp <= pd.to_datetime(end_date, utc=True).to_pydatetime())
+    return df.with_columns(parse_cache_timestamp(column, time_zone="UTC").alias(parsed)).filter(*bounds).drop(parsed)
 
 
 def cntrb_per_file(df):
