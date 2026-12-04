@@ -28,6 +28,9 @@ BATCH_SIZE = 500
 RETRY_SECONDS = 5
 # minimum seconds between "dropped events" log lines
 LOG_INTERVAL_SECONDS = 60
+# SCAN page size for the metrics scrape; big pages keep a scrape of the
+# shared users keyspace to a few round trips instead of one page per key
+SCAN_COUNT = 1000
 
 _lock = threading.Lock()
 _queue = None
@@ -52,14 +55,28 @@ def prometheus_text() -> str:
     so the /metrics route can answer 503 instead of empty metrics.
     """
     client = _client()
+    histogram_keys = list(client.scan_iter(match="qm:h:*", count=SCAN_COUNT))
+    search_keys = list(client.scan_iter(match="qm:search:*", count=SCAN_COUNT))
+    # one round trip for every hash and zset the scrape reads; reading key
+    # by key could outlast a scrape of the shared users keyspace
+    pipe = client.pipeline(transaction=False)
+    for key in histogram_keys:
+        pipe.hgetall(key)
+    for key in search_keys:
+        pipe.zrevrange(key, 0, TOP_N - 1, withscores=True)
+    replies = pipe.execute()
+    split = len(histogram_keys)
+    histograms = {}
+    for key, fields in zip(histogram_keys, replies[:split]):
+        stage, query = key.removeprefix("qm:h:").split(":", 1)
+        histograms[(stage, query)] = fields
+    searches = {}
+    for key, top in zip(search_keys, replies[split:]):
+        searches[key.removeprefix("qm:search:")] = top
     lines = [
         "# HELP eightknot_query_stage_seconds Time spent in each 8Knot query pipeline stage.",
         "# TYPE eightknot_query_stage_seconds histogram",
     ]
-    histograms = {}
-    for key in client.scan_iter(match="qm:h:*"):
-        stage, query = key.removeprefix("qm:h:").split(":", 1)
-        histograms[(stage, query)] = client.hgetall(key)
     for stage, query in sorted(histograms):
         fields = histograms[(stage, query)]
         labels = f'stage="{_escape(stage)}",query="{_escape(query)}"'
@@ -71,9 +88,8 @@ def prometheus_text() -> str:
         lines.append(f"eightknot_query_stage_seconds_count{{{labels}}} {int(fields.get('count', 0))}")
     lines.append("# HELP eightknot_searches_total Searches per repo or org (top 50 per kind by all-time count).")
     lines.append("# TYPE eightknot_searches_total counter")
-    for key in sorted(client.scan_iter(match="qm:search:*")):
-        kind = key.removeprefix("qm:search:")
-        for name, count in client.zrevrange(key, 0, TOP_N - 1, withscores=True):
+    for kind in sorted(searches):
+        for name, count in searches[kind]:
             lines.append(f'eightknot_searches_total{{kind="{_escape(kind)}",name="{_escape(name)}"}} {int(count)}')
     return "\n".join(lines) + "\n"
 
