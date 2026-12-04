@@ -131,3 +131,12 @@ TCP
 keepalives
 prefork
 schemas
+auth
+cli
+hostname
+WITHSCORES
+ZRANGE
+Prometheus
+Grafana
+TTLs
+URLs
