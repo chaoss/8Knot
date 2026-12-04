@@ -44,6 +44,14 @@ jobs:
         run: |
           cp .env.sample .env
 
+      - name: Prepare secrets
+        # sample values; AUGUR_PASSWORD must match the mock-db image
+        run: |
+          mkdir -p secrets
+          printf '%s' 'augur' > secrets/AUGUR_PASSWORD
+          printf '%s' '1234' > secrets/REDIS_PASSWORD
+          printf '%s' 'somepassword' > secrets/POSTGRES_PASSWORD
+
       - name: Prepare compose file
         run: |
           yq eval -i '.services.db-init.image = "8knot-app:test"' docker-compose.yml
@@ -129,6 +137,14 @@ jobs:
       - name: Prepare env file
         run: |
           cp .env.sample .env
+
+      - name: Prepare secrets
+        # sample values; AUGUR_PASSWORD must match the mock-db image
+        run: |
+          mkdir -p secrets
+          printf '%s' 'augur' > secrets/AUGUR_PASSWORD
+          printf '%s' '1234' > secrets/REDIS_PASSWORD
+          printf '%s' 'somepassword' > secrets/POSTGRES_PASSWORD
 
       - name: Prepare compose file
         run: |

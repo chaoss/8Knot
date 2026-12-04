@@ -15,11 +15,14 @@ USER root
 RUN rm /bin/uv pyproject.toml uv.lock
 USER default
 
+COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY ./8Knot/ /opt/app-root/src/
 
 ENV PATH="/opt/app-root/bin:$PATH"
 
 WORKDIR /opt/app-root/src
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 # Description of how to choose the number of workers and threads.
 # common wisdom is (2*CPU)+1 workers:

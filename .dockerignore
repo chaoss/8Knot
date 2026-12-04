@@ -3,11 +3,13 @@
 !pyproject.toml
 !uv.lock
 !8Knot/
+!docker/entrypoint.sh
 
 # Never send secrets or history, even if the allowlist above is loosened later
 .env
 .env.*
 **/.env
+secrets/
 .git
 .jj
 

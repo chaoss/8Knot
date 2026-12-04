@@ -13,6 +13,7 @@ services:
         condition: service_started
     env_file:
       - .env
+    secrets: [AUGUR_PASSWORD, REDIS_PASSWORD, POSTGRES_PASSWORD]
     # sometimes, postgres-cache isn't spun up before this starts.
     # so it'll fail. We want this to restart when it fails, because
     # postgres will be ready eventually. we don't want it to restart
@@ -68,6 +69,7 @@ services:
         condition: service_completed_successfully
     env_file:
       - .env
+    secrets: [AUGUR_PASSWORD, REDIS_PASSWORD, POSTGRES_PASSWORD]
     environment:
       - EIGHTKNOT_SEARCHBAR_OPTS_SORT=shortest  # Try different options: shortest, longest, alphabetical
       - EIGHTKNOT_SEARCHBAR_OPTS_MAX_RESULTS=20000  # Maximum number of results to return (org and repo)
@@ -90,6 +92,7 @@ services:
         condition: service_completed_successfully
     env_file:
       - .env
+    secrets: [AUGUR_PASSWORD, REDIS_PASSWORD, POSTGRES_PASSWORD]
     restart: always
 
   worker-query:
@@ -118,6 +121,7 @@ services:
         condition: service_completed_successfully
     env_file:
       - .env
+    secrets: [AUGUR_PASSWORD, REDIS_PASSWORD, POSTGRES_PASSWORD]
     restart: always
 
   # Celery task broker and result backend (not used for data caching)
@@ -126,13 +130,13 @@ services:
     command:
       - /bin/sh
       - -c
+      # - Read the password from the mounted secret file
       # - Double dollars, so that the variable is not expanded by Docker Compose
       # - Surround by quotes, so that the shell does not split the password
-      # - The ${variable:?message} syntax causes shell to exit with a non-zero
-      #   code and print a message, when the variable is not set or empty
-      - redis-server --requirepass "$${REDIS_PASSWORD:?REDIS_PASSWORD variable is not set}"
+      - p="$$(cat /run/secrets/REDIS_PASSWORD)" && exec redis-server --requirepass "$$p"
     env_file:
       - .env
+    secrets: [REDIS_PASSWORD]
     restart: always
 
   # for user session storage
@@ -141,13 +145,13 @@ services:
     command:
       - /bin/sh
       - -c
+      # - Read the password from the mounted secret file
       # - Double dollars, so that the variable is not expanded by Docker Compose
       # - Surround by quotes, so that the shell does not split the password
-      # - The ${variable:?message} syntax causes shell to exit with a non-zero
-      #   code and print a message, when the variable is not set or empty
-      - redis-server --requirepass "$${REDIS_PASSWORD:?REDIS_PASSWORD variable is not set}"
+      - p="$$(cat /run/secrets/REDIS_PASSWORD)" && exec redis-server --requirepass "$$p"
     env_file:
       - .env
+    secrets: [REDIS_PASSWORD]
     restart: always
 
   postgres-cache:
@@ -156,18 +160,27 @@ services:
     volumes:
       - ./postgres.conf:/etc/postgresql/postgresql.conf:ro
     #   - postgres-cache:/var/lib/postgresql/data
-    # environment:
-    #   # the password we use shouldn't matter because DB is only reachable via
-    #   # internal network.
-    #   - POSTGRES_PASSWORD=password123
     env_file:
       - .env
+    secrets: [POSTGRES_PASSWORD]
+    environment:
+      # the postgres image reads the password from this file
+      - POSTGRES_PASSWORD_FILE=/run/secrets/POSTGRES_PASSWORD
     restart: always
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
       timeout: 5s
       retries: 5
+
+# Each secret is a git-ignored file holding only the value; mounted at /run/secrets/<NAME>
+secrets:
+  AUGUR_PASSWORD:
+    file: ./secrets/AUGUR_PASSWORD
+  REDIS_PASSWORD:
+    file: ./secrets/REDIS_PASSWORD
+  POSTGRES_PASSWORD:
+    file: ./secrets/POSTGRES_PASSWORD
 
 volumes:
   postgres-cache:
