@@ -8,8 +8,8 @@ tool instead of doing error-prone manual administration like this.
 Tables are still defined as raw CREATE UNLOGGED TABLE IF NOT EXISTS blocks
 below, and every schema change, including a new table, is also an alembic
 migration (migrations/). The CREATE blocks define a fresh cache, which is
-stamped at head; migrations upgrade existing ones before the CREATE blocks
-run, the groundwork for a persistent cache. Migrations are hand-written raw SQL.
+then stamped at head; migrations upgrade existing ones, the groundwork for a
+persistent cache. Migrations are hand-written raw SQL.
 
 Existing caches start from the current schema, including issues_query.labels.
 Migration history starts empty; the first schema change gets revision 1.
@@ -606,15 +606,12 @@ def db_init() -> int:
 
         schema_exists = _cache_schema_exists()
 
-        # Stamp before creating tables, so a retry after an interrupted
-        # bootstrap doesn't replay old migrations over the new tables.
-        # Existing caches upgrade first, so migrations see the schema they were written against.
+        # Existing caches only run migrations; fresh caches get the current schema and are stamped at head.
         if schema_exists:
             _run_cache_migrations()
         else:
+            _create_application_tables()
             _stamp_cache_schema()
-
-        _create_application_tables()
 
         # Reconcile indexes after migrations so they reflect the final schema.
         _ensure_repo_id_indexes()
