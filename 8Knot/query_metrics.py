@@ -172,6 +172,8 @@ def _encode(pipe, event: tuple) -> None:
     """Turns one event into Redis commands on {pipe}."""
     if event[0] == "timing":
         _, stage, query, seconds = event
+        if not seconds >= 0:  # NaN or a clock-skewed negative would corrupt the histogram
+            return
         key = f"qm:h:{stage}:{query}"
         for bound in BUCKETS:
             if bound >= seconds:
