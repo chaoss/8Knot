@@ -99,18 +99,14 @@ def commits_over_time_graph(repolist, interval):
 
 
 def process_data(df: pl.DataFrame, interval):
+    """Distinct commits per interval (D/W/M/Y), oldest first."""
+    # round each commit date down to the start of its interval
     every = preproc_utils.TRUNCATE_EVERY[interval]
-    return (
-        df.select(
-            pl.col("author_date").str.to_date("%Y-%m-%d").dt.truncate(every).alias("Date"),
-            pl.col("commit_hash"),
-        )
-        .drop_nulls("Date")
-        .group_by("Date")
-        .agg(pl.col("commit_hash").drop_nulls().n_unique().cast(pl.Int64))
-        .with_columns(pl.col("Date").cast(pl.Datetime("ns")))
-        .sort("Date")
-    )
+    period_start = pl.col("author_date").str.to_date("%Y-%m-%d").dt.truncate(every).alias("Date")
+    df = df.select(period_start, pl.col("commit_hash")).drop_nulls("Date")
+
+    df = df.group_by("Date").agg(pl.col("commit_hash").drop_nulls().n_unique().cast(pl.Int64))
+    return df.with_columns(pl.col("Date").cast(pl.Datetime("ns"))).sort("Date")
 
 
 def create_figure(df_created: pd.DataFrame, interval):

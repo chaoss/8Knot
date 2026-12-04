@@ -94,46 +94,32 @@ def contrib_activity_cycle_graph(repolist, interval):
 
 
 def process_data(df: pl.DataFrame, interval):
-    # count a commit once when author and committer times fall in the same hour
+    """Author and committer activity per hour of day ("H") or per weekday."""
+    # timestamps are text "YYYY-MM-DD HH:MM:SS"; the first 13 chars are the hour
     author_hour = pl.col("author_timestamp").str.slice(0, 13)
     committer_hour = pl.col("committer_timestamp").str.slice(0, 13)
-    hour_text = df.select(
+
+    # count a commit once when author and committer times fall in the same hour
+    hours = df.select(
         pl.when(author_hour == committer_hour).then(None).otherwise(author_hour).alias("author_hour"),
         committer_hour.alias("committer_hour"),
     )
+    activity = pl.concat([hours["author_hour"], hours["committer_hour"]]).drop_nulls()
+
     if interval == "H":
-        hours = (
-            pl.concat(
-                [
-                    hour_text["author_hour"].str.slice(11, 2).cast(pl.Int8),
-                    hour_text["committer_hour"].str.slice(11, 2).cast(pl.Int8),
-                ]
-            )
-            .drop_nulls()
-            .alias("Hour")
-        )
-        return hours.to_frame().group_by("Hour").agg(pl.len().cast(pl.Int64).alias("count")).sort("Hour")
-    days = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday"}
-    weekdays = (
-        pl.concat(
-            [
-                hour_text["author_hour"].str.slice(0, 10).str.to_date("%Y-%m-%d").dt.weekday(),
-                hour_text["committer_hour"].str.slice(0, 10).str.to_date("%Y-%m-%d").dt.weekday(),
-            ]
-        )
-        .drop_nulls()
-        .alias("Weekday")
-    )
-    return (
-        weekdays.to_frame()
-        .group_by("Weekday")
-        .agg(pl.len().cast(pl.Int64).alias("count"))
-        .with_columns(pl.col("Weekday").replace_strict(days, return_dtype=pl.String))
-        .sort("Weekday")
-    )
+        column, values = "Hour", activity.str.slice(11, 2).cast(pl.Int8)
+    else:
+        column, values = "Weekday", activity.str.slice(0, 10).str.to_date("%Y-%m-%d").dt.weekday()
+
+    counts = values.alias(column).to_frame().group_by(column).agg(pl.len().cast(pl.Int64).alias("count"))
+    if column == "Weekday":
+        days = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday"}
+        counts = counts.with_columns(pl.col("Weekday").replace_strict(days, return_dtype=pl.String))
+    return counts.sort(column)
 
 
 def to_figure_series(df: pl.DataFrame) -> pd.Series:
+    """Counts as a pandas Series indexed by Hour/Weekday, as create_figure expects."""
     column = df.columns[0]
     return df.to_pandas().set_index(column)["count"].rename(column)
 

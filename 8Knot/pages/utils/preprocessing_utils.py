@@ -39,7 +39,7 @@ def contributors_df_action_naming(df):
 
 
 def contributors_df_action_naming_pl(df: pl.DataFrame) -> pl.DataFrame:
-    """Polars version of contributors_df_action_naming."""
+    """Polars version of contributors_df_action_naming: display action names, null cntrb_id -> "None"."""
     return df.with_columns(
         pl.col("action").replace(ACTION_NAMES),
         pl.col("cntrb_id").cast(pl.String).fill_null("None"),
@@ -55,6 +55,7 @@ def filter_date_range(df: pl.DataFrame, column: str, start_date, end_date) -> pl
     """Keep rows whose text timestamp falls within inclusive date bounds; the column itself is left unchanged."""
     if start_date is None and end_date is None:
         return df
+    # parse the text timestamps once into a temporary column, filter on it, then drop it
     parsed = "__parsed_timestamp"
     timestamp = pl.col(parsed)
     bounds = []

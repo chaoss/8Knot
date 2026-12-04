@@ -200,18 +200,19 @@ def create_top_k_cntrbs_graph(repolist, action_type, top_k, start_date, end_date
 
 
 def process_data(df: pl.DataFrame, action_type, top_k, start_date, end_date):
+    """Contributions of one action type by the top k contributors, plus an "Other" row."""
+    # filter by action first so fewer rows need date parsing
     df = df.filter(pl.col("Action").str.contains(action_type))
     df = preproc_utils.filter_date_range(df, "created_at", start_date, end_date)
-    df = (
-        df.group_by("cntrb_id")
-        .agg(pl.len().cast(pl.Int64).alias(action_type))
-        .sort([action_type, "cntrb_id"], descending=[True, False])
-    )
+
+    # ties broken by cntrb_id so the top k is stable
+    df = df.group_by("cntrb_id").agg(pl.len().cast(pl.Int64).alias(action_type))
+    df = df.sort([action_type, "cntrb_id"], descending=[True, False])
 
     t_sum = df[action_type].sum()
     df = df.head(top_k)
-    df_sum = df[action_type].sum()
-    return pl.concat([df, pl.DataFrame({"cntrb_id": ["Other"], action_type: [t_sum - df_sum]})])
+    other = pl.DataFrame({"cntrb_id": ["Other"], action_type: [t_sum - df[action_type].sum()]})
+    return pl.concat([df, other])
 
 
 def create_figure(df: pd.DataFrame, action_type):

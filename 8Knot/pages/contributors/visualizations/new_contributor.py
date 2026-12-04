@@ -96,16 +96,16 @@ def new_contributor_graph(repolist, interval, bot_switch):
     return fig
 
 
-def process_data(df, interval):
-    # ISO text sorts chronologically.
+def process_data(df: pl.DataFrame, interval):
+    """New contributors (by first contribution) per interval (D/W/M/Y), oldest first."""
+    # first contribution per contributor; ISO text sorts chronologically, so parse only the min
     df = df.group_by("cntrb_id").agg(pl.col("created_at").min())
     df = df.with_columns(preproc_utils.parse_cache_timestamp("created_at"))
 
-    df_contribs = (
-        df.group_by(pl.col("created_at").dt.truncate(preproc_utils.TRUNCATE_EVERY[interval]).alias("Date"))
-        .agg(pl.len().cast(pl.Int64).alias("contribs"))
-        .sort("Date")
-    )
+    period_start = pl.col("created_at").dt.truncate(preproc_utils.TRUNCATE_EVERY[interval]).alias("Date")
+    df_contribs = df.group_by(period_start).agg(pl.len().cast(pl.Int64).alias("contribs")).sort("Date")
+
+    # Date format create_figure expects: datetime (D/W), "YYYY-MM" (M), year (Y)
     if interval in {"D", "W"}:
         df_contribs = df_contribs.with_columns(pl.col("Date").cast(pl.Datetime("ns")))
     elif interval == "M":

@@ -108,19 +108,20 @@ def commit_domains_graph(repolist, num, start_date, end_date):
 
 
 def process_data(df: pl.DataFrame, num, start_date, end_date):
+    """Commits per email domain; domains with <= num commits are grouped into "Other"."""
     df = preproc_utils.filter_date_range(df, "author_timestamp", start_date, end_date)
-    return (
-        df.select(pl.col("author_email").str.extract(r"@([^@]*)$").str.to_lowercase().alias("domains"))
-        .drop_nulls()
-        .group_by("domains")
-        .agg(pl.len().cast(pl.Int64).alias("occurrences"))
-        .with_columns(
-            pl.when(pl.col("occurrences") <= num).then(pl.lit("Other")).otherwise(pl.col("domains")).alias("domains")
-        )
-        .group_by("domains")
-        .agg(pl.col("occurrences").sum())
-        .sort(["occurrences", "domains"], descending=[True, False])
-    )
+
+    # domain = lowercased text after the last "@"; non-emails become null and are dropped
+    domains = df.select(pl.col("author_email").str.extract(r"@([^@]*)$").str.to_lowercase().alias("domains"))
+    df = domains.drop_nulls().group_by("domains").agg(pl.len().cast(pl.Int64).alias("occurrences"))
+
+    # merge small domains into a single "Other" row
+    is_small = pl.col("occurrences") <= num
+    df = df.with_columns(pl.when(is_small).then(pl.lit("Other")).otherwise(pl.col("domains")).alias("domains"))
+    df = df.group_by("domains").agg(pl.col("occurrences").sum())
+
+    # ties broken by domain so the order is stable
+    return df.sort(["occurrences", "domains"], descending=[True, False])
 
 
 def create_figure(df: pd.DataFrame):
