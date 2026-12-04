@@ -92,10 +92,12 @@ def get_uncached(func_name: str, repolist: list[int]) -> list[int]:
 
     Returns a list of repos that AREN'T resident in cache.
     """
-    if not repolist:
+    # User-group selections can carry None ids for untranslated repos.
+    repo_ids = sorted({r for r in repolist if r is not None})
+    if not repo_ids:
         return []
     with closing(pg.connect(cache_cx_string)) as cache_conn, cache_conn:
-        return _get_uncached(cache_conn, func_name, repolist)
+        return _get_uncached(cache_conn, func_name, repo_ids)
 
 
 def caching_wrapper(func_name: str, query: str, repolist: list[int], n_repolist_uses=1) -> None:
@@ -115,18 +117,19 @@ def caching_wrapper(func_name: str, query: str, repolist: list[int], n_repolist_
     Returns:
         _type_: None
     """
-    if not repolist:
+    # User-group selections can carry None ids for untranslated repos.
+    repo_ids = sorted({r for r in repolist if r is not None})
+    if not repo_ids:
         return 0
     try:
         with closing(pg.connect(cache_cx_string)) as cache_conn, cache_conn:
             # Claim (query, repo) keys in canonical order so overlapping tasks
             # cannot deadlock. Keep claims through recheck + collection + commit.
-            repo_claims = sorted(set(repolist))
             with cache_conn.cursor() as cur:
                 cur.execute("SET LOCAL lock_timeout = '5s'")
-                for repo_id in repo_claims:
+                for repo_id in repo_ids:
                     cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s), %s)", (func_name, repo_id))
-            uncached_repos = _get_uncached(cache_conn, func_name, repolist)
+            uncached_repos = _get_uncached(cache_conn, func_name, repo_ids)
             if not uncached_repos:
                 logging.warning(f"{func_name} COLLECTION - ALL REQUESTED REPOS IN CACHE")
                 return 0
