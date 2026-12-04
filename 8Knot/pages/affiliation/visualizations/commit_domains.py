@@ -2,6 +2,7 @@ from dash import dcc, callback
 import dash_bootstrap_components as dbc
 from dash.dependencies import Input, Output
 import pandas as pd
+import polars as pl
 import logging
 from dateutil.relativedelta import *  # type: ignore
 import plotly.express as px
@@ -10,6 +11,7 @@ from queries.commits_query import commits_query as cmq
 from pages.utils.job_utils import nodata_graph, POLL_INTERVAL_MS
 import time
 import datetime as dt
+import pages.utils.preprocessing_utils as preproc_utils
 import cache_manager.cache_facade as cf
 from components.visualization import VisualizationAIO
 
@@ -86,67 +88,39 @@ def commit_domains_graph(repolist, num, start_date, end_date):
     logging.warning(f"{VIZ_ID}- START")
 
     # GET ALL DATA FROM POSTGRES CACHE
-    df = cf.retrieve_from_cache(
+    df = cf.retrieve_from_cache_pl(
         tablename=cmq.__name__,
         repolist=repolist,
     )
 
     # test if there is data
-    if df.empty:
+    if df.is_empty():
         logging.warning(f"{VIZ_ID} - NO DATA AVAILABLE")
         return nodata_graph
 
     # function for all data pre processing, COULD HAVE ADDITIONAL INPUTS AND OUTPUTS
     df = process_data(df, num, start_date, end_date)
 
-    fig = create_figure(df)
+    fig = create_figure(df.to_pandas())
 
     logging.warning(f"{VIZ_ID} - END - {time.perf_counter() - start}")
     return fig
 
 
-def process_data(df: pd.DataFrame, num, start_date, end_date):
-    # TODO: create docstring
-
-    # convert to datetime objects rather than strings
-    df["author_timestamp"] = pd.to_datetime(df["author_timestamp"], utc=True)
-
-    # order values chronologically by author_timestamp date earliest to latest
-    df = df.sort_values(by="author_timestamp", axis=0, ascending=True)
-
-    # filter values based on date picker
-    if start_date is not None:
-        df = df[df.author_timestamp >= start_date]
-    if end_date is not None:
-        df = df[df.author_timestamp <= end_date]
-
-    # creates list of emails for each contribution and flattens list result
-    emails = df.author_email.tolist()
-
-    # remove any entries not in email format and put all emails in lowercase
-    emails = [x.lower() for x in emails if "@" in x]
-
-    # creates list of email domains from the emails list
-    email_domains = [x[x.rindex("@") + 1 :] for x in emails]
-
-    # creates df of domains and counts
-    df = pd.DataFrame(email_domains, columns=["domains"]).value_counts().to_frame().reset_index()
-
-    df = df.rename(columns={"count": "occurrences"})
-
-    # changes the name of the company if under a certain threshold
-    df.loc[df["occurrences"] <= num, "domains"] = "Other"
-
-    # groups others together for final counts
-    df = (
-        df.groupby(by="domains")["occurrences"]
-        .sum()
-        .reset_index()
-        .sort_values(by=["occurrences"], ascending=False)
-        .reset_index(drop=True)
+def process_data(df: pl.DataFrame, num, start_date, end_date):
+    df = preproc_utils.filter_date_range(df, "author_timestamp", start_date, end_date)
+    return (
+        df.select(pl.col("author_email").str.extract(r"@([^@]*)$").str.to_lowercase().alias("domains"))
+        .drop_nulls()
+        .group_by("domains")
+        .agg(pl.len().cast(pl.Int64).alias("occurrences"))
+        .with_columns(
+            pl.when(pl.col("occurrences") <= num).then(pl.lit("Other")).otherwise(pl.col("domains")).alias("domains")
+        )
+        .group_by("domains")
+        .agg(pl.col("occurrences").sum())
+        .sort(["occurrences", "domains"], descending=[True, False])
     )
-
-    return df
 
 
 def create_figure(df: pd.DataFrame):
