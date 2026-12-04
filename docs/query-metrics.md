@@ -21,9 +21,15 @@ Prometheus provides time-windowed rates and increases.
 
 ## Enabling the endpoint
 
-Set `QUERY_METRICS_TOKEN` to a long random token in `.env` and restart the app. When the
-variable is unset or empty, recording is disabled and `/metrics` returns 404. When it is
-set, every scrape must send `Authorization: Bearer <token>`; missing or wrong tokens
+Set `QUERY_METRICS_TOKEN` to a long random token in `.env` and recreate the services that
+use it:
+
+```sh
+docker compose up -d --force-recreate app-server worker-query worker-callback
+```
+
+When the variable is unset or empty, recording is disabled and `/metrics` returns 404.
+When it is set, every scrape must send `Authorization: Bearer <token>`; missing or wrong tokens
 receive 401. If Redis cannot be read during a scrape, the endpoint returns 503.
 
 ## Prometheus scrape configuration

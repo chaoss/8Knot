@@ -140,3 +140,5 @@ Prometheus
 Grafana
 TTLs
 URLs
+cardinality
+qm
