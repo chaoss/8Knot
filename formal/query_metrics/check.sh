@@ -2,8 +2,7 @@
 # Model-checks _record(), _events(), and _reset_after_fork() in 8Knot/query_metrics.py.
 # Exits non-zero if EventsReachAWriter or NoOrphanedLock breaks under the
 # selected configuration (default: QueryMetricsRecorder.cfg). Both configs must pass.
-# See
-# .claude/skills/verify-query-metrics-recorder/SKILL.md for what it covers.
+# See QueryMetricsRecorder.tla for what it covers.
 # Needs Java 11+ and network on first run (downloads a pinned TLC).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

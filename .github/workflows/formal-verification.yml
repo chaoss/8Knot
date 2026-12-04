@@ -32,7 +32,7 @@ jobs:
         run: |
           base=${{ github.event.pull_request.base.sha }}
           code=$(git diff --name-only "$base"...HEAD -- 8Knot/query_metrics.py)
-          model=$(git diff --name-only "$base"...HEAD -- formal/query_metrics .claude/skills/verify-query-metrics-recorder)
+          model=$(git diff --name-only "$base"...HEAD -- formal/query_metrics)
           if [ -n "$code" ] && [ -z "$model" ]; then
-            echo "::warning file=8Knot/query_metrics.py::Covered code changed but the TLA+ model and verify skill did not. Run the verify-query-metrics-recorder skill (or /pstack:maintain-formal-verification-skill) and update the sync commit."
+            echo "::warning file=8Knot/query_metrics.py::Covered code changed but the TLA+ model did not. Recheck the model against the code."
           fi
