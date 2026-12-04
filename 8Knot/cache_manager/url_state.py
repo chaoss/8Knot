@@ -43,16 +43,12 @@ def _migrate(payload: dict) -> dict | None:
     return payload
 
 
-def encode_state(
-    repo_ids: list[int], org_ids: list[int], pathname: str, anchor: str | None, filters: dict | None = None
-) -> str:
+def encode_state(repo_ids: list[int], org_ids: list[int], anchor: str | None) -> str:
     payload = {
         "v": CURRENT_VERSION,
         "repo_ids": repo_ids,
         "org_ids": org_ids,
-        "pathname": pathname,
         "anchor": anchor,
-        "filters": filters or {},
     }
     raw = json.dumps(payload, separators=(",", ":")).encode()
     compressed = gzip.compress(raw, compresslevel=9)
@@ -60,14 +56,12 @@ def encode_state(
 
 
 def _is_valid_shape(p: dict) -> bool:
-    """Type-check every payload field so downstream consumers can trust it.
+    """Type-check every payload field so downstream consumers can rely on it.
 
     Valid JSON can still carry hostile shapes (lists where strings belong,
     unhashable values) that would raise in downstream lookups. bool is
     excluded from ints because isinstance(True, int) is True.
     """
-    if not isinstance(p.get("pathname"), str):
-        return False
     anchor = p.get("anchor")
     if anchor is not None and not isinstance(anchor, str):
         return False
@@ -81,13 +75,11 @@ def _is_valid_shape(p: dict) -> bool:
         return False
     if not all(isinstance(o, int) and not isinstance(o, bool) for o in org_ids):
         return False
-    if not isinstance(p.get("filters", {}), dict):
-        return False
     return True
 
 
 def decode_state(encoded: str) -> dict | None:
-    """Decode a ?state= blob into a trusted payload dict, or None if invalid."""
+    """Decode a ?state= blob into a validated payload dict, or None if invalid."""
     try:
         if not encoded or len(encoded) > MAX_ENCODED_LEN:
             return None
