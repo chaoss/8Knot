@@ -99,7 +99,6 @@ def _build_share_url(selection: list[str], pathname: str, href: str, anchor: str
     encoded = url_state.encode_state(
         repo_ids=repo_ids,
         org_ids=org_ids,
-        pathname=pathname,
         anchor=anchor,
     )
     if len(encoded) > url_state.MAX_ENCODED_LEN:
