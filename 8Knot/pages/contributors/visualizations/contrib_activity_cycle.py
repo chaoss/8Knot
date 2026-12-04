@@ -2,6 +2,7 @@ from dash import callback
 import dash_bootstrap_components as dbc
 from dash.dependencies import Input, Output
 import pandas as pd
+import polars as pl
 import logging
 from dateutil.relativedelta import *  # type: ignore
 import plotly.express as px
@@ -73,56 +74,68 @@ def contrib_activity_cycle_graph(repolist, interval):
     logging.warning(f"{VIZ_ID}- START")
 
     # GET ALL DATA FROM POSTGRES CACHE
-    df = cf.retrieve_from_cache(
+    df = cf.retrieve_from_cache_pl(
         tablename=cmq.__name__,
         repolist=repolist,
     )
 
     # test if there is data
-    if df.empty:
+    if df.is_empty():
         logging.warning(f"{VIZ_ID} - NO DATA AVAILABLE")
         return nodata_graph
 
     # function for all data pre processing, COULD HAVE ADDITIONAL INPUTS AND OUTPUTS
     df = process_data(df, interval)
 
-    fig = create_figure(df, interval)
+    fig = create_figure(to_figure_series(df), interval)
 
     logging.warning(f"{VIZ_ID} - END - {time.perf_counter() - start}")
     return fig
 
 
-def process_data(df: pd.DataFrame, interval):
-    # for this usecase we want the datetimes to be in their local values
-    # tricking pandas to keep local values when UTC conversion is required for to_datetime
-    df["author_timestamp"] = df["author_timestamp"].astype("str").str[:-6]
-    df["committer_timestamp"] = df["committer_timestamp"].astype("str").str[:-6]
-
-    # convert to datetime objects rather than strings
-    df["author_timestamp"] = pd.to_datetime(df["author_timestamp"], utc=True)
-    df["committer_timestamp"] = pd.to_datetime(df["committer_timestamp"], utc=True)
-    # removes duplicate values when the author and committer is the same
-    df.loc[df["author_timestamp"] == df["committer_timestamp"], "author_timestamp"] = None
-
-    df_final = pd.DataFrame()
-
+def process_data(df: pl.DataFrame, interval):
+    # count a commit once when author and committer times fall in the same hour
+    author_hour = pl.col("author_timestamp").str.slice(0, 13)
+    committer_hour = pl.col("committer_timestamp").str.slice(0, 13)
+    hour_text = df.select(
+        pl.when(author_hour == committer_hour).then(None).otherwise(author_hour).alias("author_hour"),
+        committer_hour.alias("committer_hour"),
+    )
     if interval == "H":
-        # combine the hour values for author and committer
-        hour = pd.concat([df["author_timestamp"].dt.hour, df["committer_timestamp"].dt.hour])
-        df_hour = pd.DataFrame(hour, columns=["Hour"])
-        df_final = df_hour.groupby(["Hour"])["Hour"].count()
-    else:
-        # combine the weekday values for author and committer
-        weekday = pd.concat(
+        hours = (
+            pl.concat(
+                [
+                    hour_text["author_hour"].str.slice(11, 2).cast(pl.Int8),
+                    hour_text["committer_hour"].str.slice(11, 2).cast(pl.Int8),
+                ]
+            )
+            .drop_nulls()
+            .alias("Hour")
+        )
+        return hours.to_frame().group_by("Hour").agg(pl.len().cast(pl.Int64).alias("count")).sort("Hour")
+    days = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday"}
+    weekdays = (
+        pl.concat(
             [
-                df["author_timestamp"].dt.day_name(),
-                df["committer_timestamp"].dt.day_name(),
+                hour_text["author_hour"].str.slice(0, 10).str.to_date("%Y-%m-%d").dt.weekday(),
+                hour_text["committer_hour"].str.slice(0, 10).str.to_date("%Y-%m-%d").dt.weekday(),
             ]
         )
-        df_weekday = pd.DataFrame(weekday, columns=["Weekday"])
-        df_final = df_weekday.groupby(["Weekday"])["Weekday"].count()
+        .drop_nulls()
+        .alias("Weekday")
+    )
+    return (
+        weekdays.to_frame()
+        .group_by("Weekday")
+        .agg(pl.len().cast(pl.Int64).alias("count"))
+        .with_columns(pl.col("Weekday").replace_strict(days, return_dtype=pl.String))
+        .sort("Weekday")
+    )
 
-    return df_final
+
+def to_figure_series(df: pl.DataFrame) -> pd.Series:
+    column = df.columns[0]
+    return df.to_pandas().set_index(column)["count"].rename(column)
 
 
 def create_figure(df: pd.DataFrame, interval):

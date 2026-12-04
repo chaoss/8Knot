@@ -4,6 +4,7 @@ from dash import dcc
 import dash_bootstrap_components as dbc
 from dash.dependencies import Input, Output
 import pandas as pd
+import polars as pl
 import logging
 from dateutil.relativedelta import *  # type: ignore
 import plotly.express as px
@@ -168,82 +169,49 @@ def create_top_k_cntrbs_graph(repolist, action_type, top_k, start_date, end_date
     start = time.perf_counter()
 
     # GET ALL DATA FROM POSTGRES CACHE
-    df = cf.retrieve_from_cache(
+    df = cf.retrieve_from_cache_pl(
         tablename=ctq.__name__,
         repolist=repolist,
     )
 
-    df = preproc_utils.contributors_df_action_naming(df)
+    df = preproc_utils.contributors_df_action_naming_pl(df)
 
     # test if there is data
-    if df.empty:
+    if df.is_empty():
         logging.warning(f"{VIZ_ID} - NO DATA AVAILABLE")
         return nodata_graph, False
 
     # remove bot data
     if bot_switch:
         bots_list = app.bots_list
-        df = df[~df["cntrb_id"].isin(bots_list)]
+        df = df.filter(~pl.col("cntrb_id").is_in(bots_list))
 
     # checks if there is a contribution of a specfic action type in repo set
-    if not df["Action"].str.contains(action_type).any():
+    if not df.select(pl.col("Action").str.contains(action_type).any()).item():
         return dash.no_update, True
 
     # function for all data pre processing
     df = process_data(df, action_type, top_k, start_date, end_date)
 
-    fig = create_figure(df, action_type)
+    fig = create_figure(df.to_pandas(), action_type)
 
     logging.warning(f"{VIZ_ID} - END - {time.perf_counter() - start}")
     return fig, False
 
 
-def process_data(df: pd.DataFrame, action_type, top_k, start_date, end_date):
-    # convert to datetime objects rather than strings
-    df["created_at"] = pd.to_datetime(df["created_at"], utc=True)
+def process_data(df: pl.DataFrame, action_type, top_k, start_date, end_date):
+    df = df.filter(pl.col("Action").str.contains(action_type))
+    df = preproc_utils.filter_date_range(df, "created_at", start_date, end_date)
+    df = (
+        df.group_by("cntrb_id")
+        .agg(pl.len().cast(pl.Int64).alias(action_type))
+        .sort([action_type, "cntrb_id"], descending=[True, False])
+    )
 
-    # order values chronologically by created_at date
-    df = df.sort_values(by="created_at", ascending=True)
-
-    # filter values based on date picker
-    if start_date is not None:
-        df = df[df.created_at >= start_date]
-    if end_date is not None:
-        df = df[df.created_at <= end_date]
-
-    # subset the df such that it only contains rows where the Action column value is the action type
-    df = df[df["Action"].str.contains(action_type)]
-
-    # get the number of total contributions of the specific action type
-    t_sum = df.shape[0]
-
-    # count the number of contributions for each contributor
-    df = (df.groupby("cntrb_id")["Action"].count()).to_frame()
-
-    # sort rows according to amount of contributions from greatest to least
-    df.sort_values(by="Action", ascending=False, inplace=True)
-
-    df = df.reset_index()
-
-    # rename Action column to action_type
-    df = df.rename(columns={"Action": action_type})
-
-    # get the number of total contributions
     t_sum = df[action_type].sum()
-
-    # index df to get first k rows
     df = df.head(top_k)
-
-    # get the number of total top k contributions
     df_sum = df[action_type].sum()
-
-    # calculate the remaining contributions by taking the the difference of t_sum and df_sum
-    # dataframes no longer implement above 'append' interface as of Pandas 1.4.4
-    # create a single-entry dataframe that we can concatenate onto existing df
-    df_concat = pd.DataFrame(data={"cntrb_id": ["Other"], action_type: [t_sum - df_sum]})
-    df = pd.concat([df, df_concat], ignore_index=True)
-
-    return df
+    return pl.concat([df, pl.DataFrame({"cntrb_id": ["Other"], action_type: [t_sum - df_sum]})])
 
 
 def create_figure(df: pd.DataFrame, action_type):
