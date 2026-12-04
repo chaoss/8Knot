@@ -1,4 +1,6 @@
-FROM registry.access.redhat.com/ubi9/python-39:latest
+FROM registry.access.redhat.com/ubi9/python-312:latest
+
+ENV POLARS_MAX_THREADS=1
 
 COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
