@@ -17,16 +17,16 @@ description: "Model-check the query metrics recorder (8Knot/query_metrics.py, _r
 
 | Model action | Code (at sync commit) |
 | --- | --- |
-| `Init` | `8Knot/query_metrics.py` lines 32-34 (`_lock`, `_queue`, `_pid`) |
-| `CheckPid`, `FastRead` | `_events()`, lines 100-102 (`pid = os.getpid()`, `if _pid == pid: return _queue`) |
-| `Acquire`, `Release` | line 103 (`with _lock:`); release after evaluating line 109 |
-| `Recheck` | line 104 (`if _pid != pid`) |
-| `Create` | line 105 (allocate a new `queue.Queue`) |
-| `StartWriter` | line 106 (start `_writer` with that local queue) |
-| `SetQueue`, `SetPid` | lines 107, 108. The order matters: `_queue` before `_pid`. |
-| `LockedRead` | line 109 (`return _queue`, while holding the lock) |
-| `Put` | `_record()`, line 86 (`_events().put_nowait(event)`); `timing()`/`search()` delegate at lines 39/44 |
-| `Fork` | gunicorn/Celery `os.fork()` plus `_reset_after_fork()`, lines 117-119: fresh unlocked `_lock`, `_queue = None`, `_pid = None`; registered at line 122; no inherited writers |
+| `Init` | `8Knot/query_metrics.py` lines 35-37 (`_lock`, `_queue`, `_pid`) |
+| `CheckPid`, `FastRead` | `_events()`, lines 116-118 (`pid = os.getpid()`, `if _pid == pid: return _queue`) |
+| `Acquire`, `Release` | line 119 (`with _lock:`); release after evaluating line 125 |
+| `Recheck` | line 120 (`if _pid != pid`) |
+| `Create` | line 121 (allocate a new `queue.Queue`) |
+| `StartWriter` | line 122 (start `_writer` with that local queue) |
+| `SetQueue`, `SetPid` | lines 123, 124. The order matters: `_queue` before `_pid`. |
+| `LockedRead` | line 125 (`return _queue`, while holding the lock) |
+| `Put` | `_record()`, line 102 (`_events().put_nowait(event)`); `timing()`/`search()` delegate at lines 42/47 |
+| `Fork` | gunicorn/Celery `os.fork()` plus `_reset_after_fork()`, lines 133-135: fresh unlocked `_lock`, `_queue = None`, `_pid = None`; registered at line 138; no inherited writers |
 | `Done` | model-only terminal stutter after the bounded calls |
 
 The token check in `_record()` (lines 84-85) is assumed true; the disabled no-op and exception handler (lines 87-89) are outside the model.
@@ -36,7 +36,7 @@ Call sites, which define which processes record:
 - `8Knot/cache_manager/cache_facade.py`, lines 105-106/232 (`source_sql`, `cache_write`, `cache_read`);
 - `8Knot/pages/index/index_callbacks.py`, lines 469/472 (`search("repo", ...)`, `search("org", ...)`).
 
-**Sync commit:** `1daa29333a70803c853b807655fd111010292572` (`1daa2933`, branch `query-metrics-endpoint`). Move it forward only after confirming the table still describes the code.
+**Sync commit:** `e464cd6d` (branch `query-metrics-endpoint`). Move it forward only after confirming the table still describes the code.
 
 ## Bounds and assumptions
 
