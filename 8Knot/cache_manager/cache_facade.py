@@ -219,10 +219,14 @@ def retrieve_from_cache_pl(
     For a given table in cache, get all results with a matching repo_id
     directly as a Polars dataframe.
     """
-    ids = ",".join(str(int(r)) for r in repolist)
-    query = f"SELECT * FROM {tablename} t WHERE t.repo_id IN ({ids})"
+    # repo ids are bound as a parameter; a table name cannot be, so it must be a plain identifier
+    if not tablename.isidentifier():
+        raise ValueError(f"invalid cache table name: {tablename!r}")
+    query = f"SELECT * FROM {tablename} t WHERE t.repo_id = ANY($1::int[])"  # nosec B608
 
     logging.warning(f"{tablename} - LOADING DATA FROM CACHE")
-    df = pl.read_database_uri(query, cache_uri, engine="adbc")
+    df = pl.read_database_uri(
+        query, cache_uri, engine="adbc", execute_options={"parameters": ([int(r) for r in repolist],)}
+    )
     logging.warning(f"{tablename} - DATA LOADED - {df.shape} rows,cols")
     return df
