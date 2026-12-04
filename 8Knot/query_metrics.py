@@ -156,7 +156,7 @@ def _writer(events: queue.Queue) -> None:
             # of killing the writer thread
             if client is None:
                 client = _client()
-            pipe = client.pipeline(transaction=False)
+            pipe = client.pipeline(transaction=True)
             for event in batch:
                 _encode(pipe, event)
             pipe.execute()
