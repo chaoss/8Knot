@@ -1,0 +1,38 @@
+name: formal-verification
+
+on:
+  pull_request:
+    paths:
+      - "8Knot/query_metrics.py"
+      - "8Knot/_celery.py"
+      - "8Knot/cache_manager/cache_facade.py"
+      - "8Knot/pages/index/index_callbacks.py"
+      - "docker-compose.yml"
+      - "formal/**"
+      - ".github/workflows/formal-verification.yml"
+
+jobs:
+  query-metrics-recorder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Model-check the recorder (both configurations must pass)
+        run: |
+          formal/query_metrics/check.sh
+          formal/query_metrics/check.sh ParentRecords.cfg
+      - name: Flag possible model drift
+        # The model checker proves the model, not that the model still matches the code.
+        # If covered code changed but the model did not, ask for a recheck.
+        run: |
+          base=${{ github.event.pull_request.base.sha }}
+          code=$(git diff --name-only "$base"...HEAD -- 8Knot/query_metrics.py)
+          model=$(git diff --name-only "$base"...HEAD -- formal/query_metrics .claude/skills/verify-query-metrics-recorder)
+          if [ -n "$code" ] && [ -z "$model" ]; then
+            echo "::warning file=8Knot/query_metrics.py::Covered code changed but the TLA+ model and verify skill did not. Run the verify-query-metrics-recorder skill (or /pstack:maintain-formal-verification-skill) and update the sync commit."
+          fi
