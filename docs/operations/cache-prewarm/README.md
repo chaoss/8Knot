@@ -12,10 +12,12 @@ for them (including Celery retries), then checks `get_uncached` for every query.
 ## Configuration
 
 `PREWARM_ORGS` is empty in `.env.sample`; empty/unset disables warming, and a
-disabled run needs no database credentials. Example list, not a traffic ranking:
+disabled run needs no database credentials. The production starter list is set
+by infra-ansible's `eightknot_prewarm_orgs`, which the hook passes as
+`PREWARM_ORGS` (not a traffic ranking):
 
 ```dotenv
-PREWARM_ORGS=kubernetes,apache,kubeflow,ansible
+PREWARM_ORGS=kubernetes,apache,kubeflow,ansible,pytorch,istio
 ```
 
 Names are case-insensitive and deduplicated. Orgs are resolved with
@@ -64,8 +66,9 @@ so each refresh leaves a fully cold cache. It retries for about 12.5 minutes and
 fails visibly (warming skipped) if continuous big-org load keeps it from the
 lock. Users mid-load may briefly see empty charts once while data is recollected.
 
-Steps 2–3 and the cache lock-capacity setting are deployed by the infra-ansible
-change (separate PR/runbook; not part of this repository). Warm only on images
+Steps 2–3 are deployed by the infra-ansible change (separate PR/runbook). The
+cache lock-capacity setting is in this repository's `postgres.conf` (PR #1250).
+Warm only on images
 that include `cache_manager/prewarm.py` on every worker, and never inside
 `db_init` or between individual view refreshes. Collection safety for browser/warm
 overlap comes from the per-repo claims in `cache_facade.caching_wrapper`.
@@ -77,7 +80,7 @@ Mocked scheduling tests, plus the real bulk resolver on a throwaway PostgreSQL
 
 ```sh
 QUERY_TEST_DSN='host=127.0.0.1 port=5432 dbname=prewarm_test user=postgres password=test' \
-  uv run pytest -q tests/test_prewarm.py tests/test_search_options.py
+  uv run pytest -q tests/test_prewarm.py
 ```
 
 Full-stack acceptance needs a deployed image, populated CollectOSS, broker and
