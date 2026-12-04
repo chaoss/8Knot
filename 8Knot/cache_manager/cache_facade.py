@@ -8,6 +8,7 @@ import psycopg2 as pg
 from psycopg2.extras import execute_values
 from psycopg2 import sql as pg_sql
 import pandas as pd
+import polars as pl
 from sqlalchemy.exc import DBAPIError
 from db_manager.collectoss_manager import CollectOSSManager
 
@@ -15,7 +16,7 @@ from db_manager.collectoss_manager import CollectOSSManager
 # other files importing cache_facade need to know how to resolve
 # .cx_common- interpreter is invoked at a higher level, so relative
 # import required.
-from .cx_common import cache_cx_string
+from .cx_common import cache_cx_string, cache_uri
 
 # The engine is opened lazily in the worker process and reused between tasks.
 collectoss = CollectOSSManager(worker_query=True)
@@ -208,3 +209,20 @@ def retrieve_from_cache(
             )
             logging.warning(f"{tablename} - DATA LOADED - {df.shape} rows,cols")
             return df
+
+
+def retrieve_from_cache_pl(
+    tablename: str,
+    repolist: list[int],
+) -> pl.DataFrame:
+    """
+    For a given table in cache, get all results with a matching repo_id
+    directly as a Polars dataframe.
+    """
+    ids = ",".join(str(int(r)) for r in repolist)
+    query = f"SELECT * FROM {tablename} t WHERE t.repo_id IN ({ids})"
+
+    logging.warning(f"{tablename} - LOADING DATA FROM CACHE")
+    df = pl.read_database_uri(query, cache_uri, engine="adbc")
+    logging.warning(f"{tablename} - DATA LOADED - {df.shape} rows,cols")
+    return df
