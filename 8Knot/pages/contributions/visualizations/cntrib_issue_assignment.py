@@ -7,6 +7,7 @@ import logging
 from dateutil.relativedelta import *  # type: ignore
 import plotly.express as px
 from pages.utils.graph_utils import get_graph_time_values, baby_blue
+from pages.utils.assignment_utils import contributor_assignment_counts
 from queries.issue_assignee_query import issue_assignee_query as iaq
 from pages.utils.job_utils import nodata_graph, POLL_INTERVAL_MS
 import time
@@ -166,6 +167,7 @@ def cntrib_issue_assignment_graph(repolist, interval, assign_req, start_date, en
 
 
 def process_data(df: pd.DataFrame, interval, assign_req, start_date, end_date):
+    """Count contributor issue assignments by bucket without repeated frame scans."""
     # convert to datetime objects rather than strings
     df["created_at"] = pd.to_datetime(df["created_at"], utc=True)
     df["closed_at"] = pd.to_datetime(df["closed_at"], utc=True)
@@ -220,12 +222,9 @@ def process_data(df: pd.DataFrame, interval, assign_req, start_date, end_date):
     else:
         df_assign["end_date"] = df_assign.start_date + pd.DateOffset(years=1)
 
-    # iterates through contributors and dates for assignment values
-    for contrib in contributors:
-        df_assign[contrib] = df_assign.apply(
-            lambda row: issue_assignment(df, row.start_date, row.end_date, contrib),
-            axis=1,
-        )
+    counts = contributor_assignment_counts(df, df_assign, contributors)
+    for index, contrib in enumerate(contributors):
+        df_assign[contrib] = counts[index]
 
     # formatting for graph generation
     if interval == "M":
@@ -285,56 +284,3 @@ def create_figure(df: pd.DataFrame, interval):
     )
 
     return fig
-
-
-def issue_assignment(df, start_date, end_date, contrib):
-    """
-    This function takes a start and an end date and determines how many
-    issues that are open during that time interval and are currently assigned
-    to the contributor.
-
-    Args:
-    -----
-        df : Pandas Dataframe
-            Dataframe with issue assignment actions of the assignees
-
-        start_date : Datetime Timestamp
-            Timestamp of the start time of the time interval
-
-        end_date : Datetime Timestamp
-            Timestamp of the end time of the time interval
-
-        contrib : str
-            contrb_id for the contributor
-
-    Returns:
-    --------
-        int: Number of assignments to the contributor in the time window
-    """
-
-    # drop rows not by contrib
-    df = df[df["assignee"] == contrib]
-
-    # drop rows that are more recent than the end date
-    df_created = df[df["created_at"] <= end_date]
-
-    # Keep prs that were either still open after the 'start_date' or that have not been closed.
-    df_in_range = df_created[(df_created["closed_at"] > start_date) | (df_created["closed_at"].isnull())]
-
-    # get all pr review unassignments and drop rows that have been unassigned more recent than the end date
-    df_unassign = df_in_range[
-        (df_in_range["assignment_action"] == "unassigned") & (df_in_range["assign_date"] <= end_date)
-    ]
-
-    # get all pr review assignments and drop rows that have been assigned more recent than the end date
-    df_assigned = df_in_range[
-        (df_in_range["assignment_action"] == "assigned") & (df_in_range["assign_date"] <= end_date)
-    ]
-
-    # the different of assignments and unassignments
-    assign_value = df_assigned.shape[0] - df_unassign.shape[0]
-
-    # prevent negative assignments
-    assign_value = 0 if assign_value < 0 else assign_value
-
-    return assign_value
