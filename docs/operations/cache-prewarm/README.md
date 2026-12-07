@@ -13,14 +13,14 @@ for them (including Celery retries), then checks `get_uncached` for every query.
 
 `PREWARM_ORGS` is empty in `.env.sample`; empty/unset disables warming, and a
 disabled run needs no database credentials. The production starter list is set
-by infra-ansible's `eightknot_prewarm_orgs`, which the hook passes as
+in infra-ansible by `eightknot_prewarm_orgs`, which the hook passes as
 `PREWARM_ORGS` (not a traffic ranking):
 
 ```dotenv
 PREWARM_ORGS=kubernetes,apache,kubeflow,ansible,pytorch,istio
 ```
 
-Names are case-insensitive and deduplicated. Orgs are resolved with
+Names are case-insensitive, and duplicates are dropped. Orgs are resolved with
 `CollectOSSManager.resolve_org_repos([org])`, so the worker needs the `AUGUR_*`
 source credentials; an unknown org or one with no repos is an org failure.
 Recreate the worker containers after changing their `.env`.
@@ -42,8 +42,8 @@ production data slots free for browser traffic.
   slots until they reach a terminal state. A Celery RETRY does not release it.
 - A timeout does not cancel a task. Unfinished tasks stay in the run-wide
   pending set and keep their slots while later orgs run on the remaining
-  capacity. If every slot stays occupied until an org's deadline, that org fails
-  and the run continues.
+  capacity. If every slot stays occupied until the deadline of an org, that
+  org fails and the run continues.
 - Resolution, dispatch, task, timeout and coverage failures are logged per org
   (org, query, task id). Already-submitted work of that org is awaited, then the
   next org starts. After all orgs were tried the command exits **1 if any org
@@ -66,12 +66,12 @@ so each refresh leaves a fully cold cache. It retries for about 12.5 minutes and
 fails visibly (warming skipped) if continuous big-org load keeps it from the
 lock. Users mid-load may briefly see empty charts once while data is recollected.
 
-Steps 2–3 are deployed by the infra-ansible change (separate PR/runbook). The
+Steps 2–3 are deployed by the infra-ansible change (separate PR). The
 cache lock-capacity setting is in this repository's `postgres.conf` (PR #1250).
-Warm only on images
-that include `cache_manager/prewarm.py` on every worker, and never inside
-`db_init` or between individual view refreshes. Collection safety for browser/warm
-overlap comes from the per-repo claims in `cache_facade.caching_wrapper`.
+Warm only on images that include `cache_manager/prewarm.py` on every worker, and
+never inside `db_init` or between individual view refreshes. Collection safety
+for browser/warm overlap comes from the per-repo claims in
+`cache_facade.caching_wrapper`.
 
 ## Verification
 
