@@ -23,19 +23,20 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 
 import dash
 import redis
 from dash import callback, ctx, clientside_callback
 from dash.dependencies import Input, Output, State, ALL
 from flask_login import current_user
+from sqlalchemy.exc import SQLAlchemyError
 
 from app import augur
 import cache_manager.url_state as url_state
 from components.visualization import VisualizationAIO
 from pages.utils import url_utils
 from models import SearchItem
+from .index_callbacks import GROUP_PREFIX, _format_search_option, _users_cache
 
 
 # -----------------------------------------------------------------------------
@@ -47,19 +48,12 @@ def _load_user_groups() -> dict:
     """Saved repo groups for the logged-in user (``{}`` when unavailable)."""
     if not current_user.is_authenticated:
         return {}
-    users_cache = redis.StrictRedis(
-        host=os.getenv("REDIS_SERVICE_USERS_HOST", "redis-users"),
-        port=6379,
-        password=os.getenv("REDIS_PASSWORD", ""),
-        decode_responses=True,
-    )
     try:
-        users_cache.ping()
-        if users_cache.exists(f"{current_user.get_id()}_groups"):
-            return json.loads(users_cache.get(f"{current_user.get_id()}_groups"))
-    except redis.exceptions.ConnectionError:
+        cached = _users_cache().get(f"{current_user.get_id()}_groups")
+    except redis.exceptions.RedisError:
         logging.error("SHARE: Could not connect to users-cache for user groups.")
-    return {}
+        return {}
+    return json.loads(cached) if cached else {}
 
 
 def _split_selection(selection: list[str] | None) -> tuple[list[int], list[int]]:
@@ -70,20 +64,20 @@ def _split_selection(selection: list[str] | None) -> tuple[list[int], list[int]]
     not its expanded repos — and re-resolve the org's membership on load,
     so the link follows the org as repos move in or out of it. Orgs are
     stored by repo_group_id, not name, so the link survives an org rename.
-    Non-org names are saved user groups, which are per-user and can't be
-    re-resolved by anyone else, so they are expanded into repo ids here.
+    ``group:`` names that aren't public orgs are saved user groups, which are
+    per-user and can't be re-resolved by anyone else, so they are expanded
+    into repo ids here.
     """
-    repo_ids, org_ids = [], []
-    groups = None
-    for v in selection or []:
-        if SearchItem.from_id(v) == SearchItem.REPO:
-            repo_ids.append(int(v))
-        elif augur.is_org(v):
-            org_ids.append(int(augur.org_to_id(v)))
-        else:
-            if groups is None:
-                groups = _load_user_groups()
-            repo_ids.extend(int(r) for r in groups.get(v, []))
+    selection = selection or []
+    repo_ids = [int(v) for v in selection if SearchItem.from_id(v) == SearchItem.REPO]
+    names = [v for v in selection if SearchItem.from_id(v) == SearchItem.ORG]
+    org_id_by_key = augur.org_keys_to_ids(names)
+    org_ids = [org_id_by_key[n] for n in names if n in org_id_by_key]
+
+    group_names = [n[len(GROUP_PREFIX) :] for n in names if n not in org_id_by_key and n.startswith(GROUP_PREFIX)]
+    if group_names:
+        groups = _load_user_groups()
+        repo_ids.extend(int(r) for g in group_names for r in groups.get(g, []) if r is not None)
     return repo_ids, org_ids
 
 
@@ -117,20 +111,26 @@ def _resolve_selection(repo_ids: list[int], org_ids: list[int]) -> tuple[list[di
 
     # dict.fromkeys dedupes a crafted payload while preserving order —
     # duplicate option values break the Mantine MultiSelect.
-    for rid in dict.fromkeys(repo_ids):
-        git_url = augur.repo_id_to_git(rid)
+    repo_ids = list(dict.fromkeys(repo_ids))
+    augur.repo_ids_to_git(repo_ids)  # loads labels for ids this process hasn't seen
+    for rid in repo_ids:
+        git_url = augur.repo_id_to_repo_git.get(rid)
         if git_url:
-            label = git_url[8:] if git_url.startswith("https://") else git_url
-            options.append({"value": str(rid), "label": label})
+            options.append(_format_search_option({"value": str(rid), "label": git_url}))
             values.append(str(rid))
         else:
             missing.append(rid)
 
-    for oid in dict.fromkeys(org_ids):
-        org = augur.org_id_to_org(oid)
-        if org:
-            options.append({"value": org, "label": org})
-            values.append(org)
+    org_ids = list(dict.fromkeys(org_ids))
+    org_names = augur.org_ids_to_names(org_ids)
+    for oid in org_ids:
+        name = org_names.get(oid)
+        if name and name.lower() in values:
+            continue  # orgs differing only by case share one searchbar value
+        if name:
+            # searchbar org values are the lowercased name (see multiselect_startup)
+            options.append(_format_search_option({"value": name.lower(), "label": name}))
+            values.append(name.lower())
         else:
             missing.append(oid)
 
@@ -172,7 +172,11 @@ def manage_share_modal(share_clicks, close_clicks, selection, pathname, href):
     if not selection:
         return True, "", "Run a search (select repositories) before sharing.", ""
 
-    url = _build_share_url(selection, pathname, href, triggered.get("anchor"))
+    try:
+        url = _build_share_url(selection, pathname, href, triggered.get("anchor"))
+    except SQLAlchemyError:
+        logging.exception("SHARE: Could not resolve organizations from CollectOSS")
+        return True, "", "Unable to create a share link right now. Please retry.", ""
     if url is None:
         return True, "", "This selection is too large to share as a link. Try fewer repositories.", ""
     return True, url, "", ""
@@ -222,7 +226,11 @@ def handle_share_url(search):
 
     repo_ids = state.get("repo_ids", [])
     org_ids = state.get("org_ids", [])
-    options, values, missing = _resolve_selection(repo_ids, org_ids)
+    try:
+        options, values, missing = _resolve_selection(repo_ids, org_ids)
+    except SQLAlchemyError:
+        logging.exception("SHARE: Could not resolve organizations from CollectOSS")
+        return None, True, "Unable to open this shared link right now. Please reload to retry."
 
     if not values:
         return None, True, "None of the repositories/organizations in this link are available on this instance."
