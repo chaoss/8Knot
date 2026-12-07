@@ -1,17 +1,17 @@
-# Allowlist: send only what the Dockerfile uses
-*
-!pyproject.toml
-!uv.lock
-!8Knot/
-
-# Never send secrets or history, even if the allowlist above is loosened later
+# Secrets
 .env
 .env.*
 **/.env
+
+# Version control history
 .git
 .jj
 
-# Junk inside 8Knot/
+# Local virtualenvs
+.venv
+venv/
+
+# Python build junk
 **/__pycache__
 **/*.pyc
-8Knot/*.egg-info
+**/*.egg-info
