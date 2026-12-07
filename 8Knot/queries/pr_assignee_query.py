@@ -42,9 +42,12 @@ def pr_assignee_query(self, repos):
                         pa.assignment_action,
                         left(pa.assignee::text, 15) as assignee
                     FROM
-                        explorer_pr_assignments pa
+                        pull_requests pr
+                    JOIN explorer_pr_assignments pa
+                        ON pa.pull_request_id = pr.pull_request_id
+                        AND pa.id = pr.repo_id
                     WHERE
-                        pa.id in %s
+                        pr.repo_id in %s
                         and pa.created < now()
                         and (pa.closed < now() or pa.closed IS NULL)
                         and (pa.assign_date < now() or pa.assign_date IS NULL)

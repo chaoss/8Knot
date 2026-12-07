@@ -42,9 +42,12 @@ def issue_assignee_query(self, repos):
                         ia.assignment_action,
                         left(ia.assignee::text, 15) as assignee
                     FROM
-                        explorer_issue_assignments ia
+                        issues i
+                    JOIN explorer_issue_assignments ia
+                        ON ia.issue_id = i.issue_id
+                        AND ia.id = i.repo_id
                     WHERE
-                        ia.id in %s
+                        i.repo_id in %s
                         and ia.created < now()
                         and (ia.closed < now() or ia.closed IS NULL)
                         and (ia.assign_date < now() or ia.assign_date IS NULL)
