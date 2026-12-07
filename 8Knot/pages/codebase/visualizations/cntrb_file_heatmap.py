@@ -445,7 +445,7 @@ def cntrb_to_last_activity(df_actions: pd.DataFrame, df_dynamic_directory: pd.Da
 
     # get list of dates of the most recent activity for each contributor for each file
     df_dynamic_directory["dates"] = df_dynamic_directory.apply(
-        lambda row: [last_contrb[x] for x in row.cntrb_ids],
+        lambda row: [last_contrb[x] for x in row.cntrb_ids if x in last_contrb],
         axis=1,
     )
 
