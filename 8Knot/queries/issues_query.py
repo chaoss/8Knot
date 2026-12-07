@@ -22,6 +22,13 @@ def issues_query(self, repos):
     Returns:
     --------
         dict: Results from SQL query, interpreted from pd.to_dict('records')
+
+    Notes:
+    ------
+        Labels are pre-aggregated in a CTE scoped to the requested repos so
+        issue_labels is read via its repo_id index instead of a full scan; the
+        outer GROUP BY and ORDER BY are dropped (consumers filter labels with
+        str.contains, order-insensitive).
     """
 
     logging.warning(f"{issues_query.__name__} COLLECTION - START")
@@ -30,6 +37,14 @@ def issues_query(self, repos):
         return None
 
     query_string = f"""
+                    WITH labels_agg AS (
+                        SELECT
+                            issue_id,
+                            STRING_AGG(label_text, ', ') AS labels
+                        FROM issue_labels
+                        WHERE repo_id IN %s
+                        GROUP BY issue_id
+                    )
                     SELECT
                         r.repo_id,
                         r.repo_name,
@@ -41,11 +56,11 @@ def issues_query(self, repos):
                         -- timestamps are not timestamptz
                         i.created_at,
                         i.closed_at,
-                        STRING_AGG(il.label_text, ', ') AS labels
+                        la.labels
                     FROM
                         repo r
                         JOIN issues i ON r.repo_id = i.repo_id
-                        LEFT JOIN issue_labels il ON i.issue_id = il.issue_id
+                        LEFT JOIN labels_agg la ON i.issue_id = la.issue_id
                     WHERE
                         r.repo_id in %s
                         and i.pull_request_id is null
@@ -53,17 +68,6 @@ def issues_query(self, repos):
                         and (i.closed_at < now() or i.closed_at IS NULL)
                         -- have to accept NULL values because issues could still be open, or unassigned,
                         -- and still be acceptable.
-                    GROUP BY
-                        r.repo_id,
-                        r.repo_name,
-                        i.issue_id,
-                        i.gh_issue_number,
-                        i.gh_issue_id,
-                        i.reporter_id,
-                        i.cntrb_id,
-                        i.created_at,
-                        i.closed_at
-                    ORDER BY i.created_at
                     """
 
     # used for caching
@@ -74,6 +78,7 @@ def issues_query(self, repos):
         func_name=func_name,
         query=query_string,
         repolist=repos,
+        n_repolist_uses=2,
     )
 
     """
