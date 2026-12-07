@@ -6,6 +6,7 @@ import pandas as pd
 import logging
 from pages.utils.graph_utils import get_graph_time_values, baby_blue
 from pages.utils.job_utils import nodata_graph, POLL_INTERVAL_MS
+from pages.utils.preprocessing_utils import open_counts
 from queries.prs_query import prs_query as prq
 import time
 import cache_manager.cache_facade as cf
@@ -98,6 +99,7 @@ def prs_over_time_graph(repolist, interval):
 
 
 def process_data(df: pd.DataFrame, interval):
+    """Aggregate PR created, merged, closed, and daily open counts for the chart."""
     # convert dates to datetime objects rather than strings
     df["created_at"] = pd.to_datetime(df["created_at"], utc=True)
     df["merged_at"] = pd.to_datetime(df["merged_at"], utc=True)
@@ -160,8 +162,8 @@ def process_data(df: pd.DataFrame, interval):
     # df for open prs from time interval
     df_open = dates.to_frame(index=False, name="Date")
 
-    # aplies function to get the amount of open prs for each day
-    df_open["Open"] = df_open.apply(lambda row: get_open(df, row.Date), axis=1)
+    # open(d) = #{created <= d} - #{closed <= d, closed not null}
+    df_open["Open"] = open_counts(df["created_at"], df["closed_at"], dates)
 
     df_open["Date"] = df_open["Date"].dt.strftime("%Y-%m-%d")
 
@@ -233,19 +235,3 @@ def create_figure(
     )
 
     return fig
-
-
-# for each day, this function calculates the amount of open prs
-def get_open(df, date):
-    # drop rows that are more recent than the date limit
-    df_created = df[df["created_at"] <= date]
-
-    # drops rows that have been closed after date
-    df_open = df_created[df_created["closed_at"] > date]
-
-    # include prs that have not been close yet
-    df_open = pd.concat([df_open, df_created[df_created.closed_at.isnull()]])
-
-    # generates number of columns ie open prs
-    num_open = df_open.shape[0]
-    return num_open

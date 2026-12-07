@@ -1,3 +1,6 @@
+import numpy as np
+import pandas as pd
+
 ACTION_NAMES = {
     "pull_request_open": "PR Opened",
     "pull_request_comment": "PR Comment",
@@ -39,3 +42,17 @@ def cntrb_per_file(df):
     df = df.reset_index()
     df.drop("index", axis=1, inplace=True)
     return df
+
+
+def open_counts(created: pd.Series, closed: pd.Series, dates: pd.DatetimeIndex) -> np.ndarray:
+    """Count open items per date: #{created <= d} - #{closed <= d, closed not null}."""
+    valid_created = created.notna().to_numpy()
+    created_ns = created.dt.as_unit("ns").astype("int64").to_numpy()[valid_created]
+    valid_closed = closed.notna().to_numpy()[valid_created]
+    closed_ns = closed.dt.as_unit("ns").astype("int64").to_numpy()[valid_created][valid_closed]
+    # Rows closed before creation are never open; clamping cancels their +1/-1.
+    closed_ns = np.sort(np.maximum(closed_ns, created_ns[valid_closed]))
+    dates_ns = dates.as_unit("ns").asi8
+    return np.searchsorted(np.sort(created_ns), dates_ns, side="right") - np.searchsorted(
+        closed_ns, dates_ns, side="right"
+    )
