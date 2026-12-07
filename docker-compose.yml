@@ -1,5 +1,6 @@
 services:
   db-init:
+    image: localhost/8knot:dev
     build:
       context: .
       dockerfile: ./docker/Dockerfile
@@ -29,9 +30,7 @@ services:
       - "8080:8080"  # bound to host port, exposed app endpoint
 
   app-server:
-    build:
-      context: .
-      dockerfile: ./docker/Dockerfile
+    image: localhost/8knot:dev
     command:
       [
         "gunicorn",
@@ -71,9 +70,7 @@ services:
     restart: always
 
   worker-callback:
-    build:
-      context: .
-      dockerfile: ./docker/Dockerfile
+    image: localhost/8knot:dev
     command: ["celery", "-A", "app:celery_app", "worker", "--loglevel=INFO", "--concurrency=8", "--time-limit=700", "--soft-time-limit=630"]
     depends_on:
       redis-broker:
@@ -89,9 +86,7 @@ services:
     restart: always
 
   worker-query:
-    build:
-      context: .
-      dockerfile: ./docker/Dockerfile
+    image: localhost/8knot:dev
     command:
       [
         "celery",
