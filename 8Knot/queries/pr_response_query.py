@@ -38,11 +38,14 @@ def pr_response_query(self, repos):
 
     query_string = """
                     SELECT
-                        *
+                        epr.*
                     FROM
-                        explorer_pr_response epr
+                        pull_requests pr
+                    JOIN explorer_pr_response epr
+                        ON epr.pull_request_id = pr.pull_request_id
+                        AND epr.id = pr.repo_id
                     WHERE
-                        epr.ID in %s
+                        pr.repo_id in %s
                 """
 
     func_name = pr_response_query.__name__
