@@ -5,8 +5,8 @@ from dash.dependencies import Input, Output
 import plotly.graph_objects as go
 import pandas as pd
 import logging
-from dateutil.relativedelta import *  # type: ignore
 import plotly.express as px
+from pages.contributions.visualizations.pr_staleness import count_new_staling_stale
 from pages.utils.graph_utils import get_graph_time_values, baby_blue
 from queries.issues_query import issues_query as iq
 from pages.utils.job_utils import nodata_graph, POLL_INTERVAL_MS
@@ -189,6 +189,7 @@ def new_staling_issues_graph(repolist, interval, staling_interval, stale_interva
 
 
 def process_data(df: pd.DataFrame, interval, staling_interval, stale_interval, bug_filter):
+    """Count new, staling, and stale open issues across time buckets."""
     # convert to datetime objects rather than strings
     df["created_at"] = pd.to_datetime(df["created_at"], utc=True)
     df["closed_at"] = pd.to_datetime(df["closed_at"], utc=True)
@@ -214,12 +215,9 @@ def process_data(df: pd.DataFrame, interval, staling_interval, stale_interval, b
     # df for new, staling, and stale issues for time interval
     df_status = dates.to_frame(index=False, name="Date")
 
-    # dynamically apply the function to all dates defined in the date_range to create df_status
-    df_status["New"], df_status["Staling"], df_status["Stale"] = zip(
-        *df_status.apply(
-            lambda row: get_new_staling_stale_up_to(df, row.Date, staling_interval, stale_interval),
-            axis=1,
-        )
+    # count new, staling, and stale open issues per date via cumulative searchsorted arrays
+    df_status["New"], df_status["Staling"], df_status["Stale"] = count_new_staling_stale(
+        df["created_at"], df["closed_at"], dates, staling_interval, stale_interval
     )
 
     # formatting for graph generation
@@ -287,33 +285,3 @@ def create_figure(df_status: pd.DataFrame, interval):
     )
 
     return fig
-
-
-def get_new_staling_stale_up_to(df, date, staling_interval, stale_interval):
-    # drop rows that are more recent than the date limit
-    df_created = df[df["created_at"] <= date]
-
-    # drop rows that have been closed before date
-    df_in_range = df_created[df_created["closed_at"] > date]
-
-    # include rows that have a null closed value
-    df_in_range = pd.concat([df_in_range, df_created[df_created.closed_at.isnull()]])
-
-    # time difference for the amount of days before the threshold date
-    staling_days = date - relativedelta(days=+staling_interval)
-
-    # time difference for the amount of days before the threshold date
-    stale_days = date - relativedelta(days=+stale_interval)
-
-    # issuess still open at the specified date
-    numTotal = df_in_range.shape[0]
-
-    # num of currently open issues that have been create in the last staling_value amount of days
-    numNew = df_in_range[df_in_range["created_at"] >= staling_days].shape[0]
-
-    staling = df_in_range[df_in_range["created_at"] > stale_days]
-    numStaling = staling[staling["created_at"] < staling_days].shape[0]
-
-    numStale = numTotal - (numNew + numStaling)
-
-    return [numNew, numStaling, numStale]
