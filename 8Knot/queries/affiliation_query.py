@@ -19,6 +19,10 @@ def affiliation_query(self, repos):
     may not be in your augur database. The SQL query content can be found
     in docs/explorer_contributor_actions.sql
 
+    The contributor_emails CTE is scoped to the requested repos' contributors, so a
+    call does not aggregate every contributor on the server. No ORDER BY: consumers
+    sort in pandas and cache reads are unordered.
+
     Args:
     -----
         repo_ids ([str]): repos that SQL query is executed on.
@@ -34,9 +38,30 @@ def affiliation_query(self, repos):
         return None
 
     query_string = f"""
-                    WITH contributor_emails AS (
+                    WITH repo_actions AS MATERIALIZED (
+                        -- MATERIALIZED pins the block-ordered bitmap heap scan
+                        -- even under the server-side cursor the cache pipeline uses.
+                        SELECT DISTINCT
+                            c.cntrb_id,
+                            timezone('utc', c.created_at) AS created_at,
+                            c.repo_id,
+                            c.login,
+                            c.action
+                        FROM explorer_contributor_actions c
+                        WHERE
+                            c.repo_id IN %s
+                            -- created_at is timestamp without time zone; comparing it
+                            -- to a timestamp keeps the filter sargable and equivalent
+                            -- to timezone('utc', c.created_at) < now().
+                            AND c.created_at < (now() AT TIME ZONE 'utc')
+                    ),
+                    repo_contributors AS (
+                        SELECT DISTINCT cntrb_id FROM repo_actions
+                    ),
+                    contributor_emails AS (
                         -- pre-aggregate one email list per contributor so the main query
-                        -- avoids the alias JOIN explosion (O(N*A) -> O(N)).
+                        -- avoids the alias JOIN explosion (O(N*A) -> O(N)); scoped to
+                        -- the requested repos' contributors.
                         SELECT
                             con.cntrb_id,
                             con.cntrb_company,
@@ -47,25 +72,22 @@ def affiliation_query(self, repos):
                                 ),
                                 ''
                             ) AS email_list
-                        FROM contributors con
+                        FROM repo_contributors rc
+                        JOIN contributors con ON con.cntrb_id = rc.cntrb_id
                         JOIN contributors_aliases ca ON con.cntrb_id = ca.cntrb_id,
                         LATERAL unnest(ARRAY[ca.alias_email, con.cntrb_email, con.cntrb_canonical]) AS e
                         GROUP BY con.cntrb_id, con.cntrb_company
                     )
                     SELECT DISTINCT
-                        left(c.cntrb_id::text, 15) AS cntrb_id,
-                        timezone('utc', c.created_at) AS created_at,
-                        c.repo_id,
-                        c.login,
-                        c.action,
+                        left(ra.cntrb_id::text, 15) AS cntrb_id,
+                        ra.created_at,
+                        ra.repo_id,
+                        ra.login,
+                        ra.action,
                         ce.cntrb_company,
                         ce.email_list
-                    FROM explorer_contributor_actions c
-                    JOIN contributor_emails ce ON c.cntrb_id = ce.cntrb_id
-                    WHERE
-                        c.repo_id IN %s
-                        AND timezone('utc', c.created_at) < now()
-                    ORDER BY created_at
+                    FROM repo_actions ra
+                    JOIN contributor_emails ce ON ra.cntrb_id = ce.cntrb_id
                     """
 
     # used for caching
