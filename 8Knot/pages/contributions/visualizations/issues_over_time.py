@@ -6,6 +6,7 @@ import pandas as pd
 import logging
 from pages.utils.graph_utils import get_graph_time_values, baby_blue
 from pages.utils.job_utils import nodata_graph, POLL_INTERVAL_MS
+from pages.utils.preprocessing_utils import open_counts
 from queries.issues_query import issues_query as iq
 import time
 import cache_manager.cache_facade as cf
@@ -148,6 +149,7 @@ def issues_over_time_graph(repolist, interval, start_date, end_date, label_filte
 
 
 def process_data(df: pd.DataFrame, interval, start_date, end_date, label_filter):
+    """Aggregate issue created, closed, and daily open counts for the chart."""
     # convert to datetime objects rather than strings
     df["created_at"] = pd.to_datetime(df["created_at"], utc=False)
     df["closed_at"] = pd.to_datetime(df["closed_at"], utc=False)
@@ -207,8 +209,8 @@ def process_data(df: pd.DataFrame, interval, start_date, end_date, label_filter)
     # df for open issues for time interval
     df_open = dates.to_frame(index=False, name="Date")
 
-    # aplies function to get the amount of open issues for each day
-    df_open["Open"] = df_open.apply(lambda row: get_open(df, row.Date), axis=1)
+    # number of issues open on each date
+    df_open["Open"] = open_counts(df["created_at"], df["closed_at"], dates)
 
     # formatting for graph generation
     if interval == "M":
@@ -266,19 +268,3 @@ def create_figure(df_created: pd.DataFrame, df_closed: pd.DataFrame, df_open: pd
     )
 
     return fig
-
-
-# for each day, this function calculates the amount of open issues
-def get_open(df, date):
-    # drop rows that are more recent than the date limit
-    df_lim = df[df["created_at"] <= date]
-
-    # drops rows that have been closed after date
-    df_open = df_lim[df_lim["closed_at"] > date]
-
-    # include issues that have not been close yet
-    df_open = pd.concat([df_open, df_lim[df_lim.closed_at.isnull()]])
-
-    # generates number of columns ie open issues
-    num_open = df_open.shape[0]
-    return num_open
