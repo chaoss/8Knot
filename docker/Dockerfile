@@ -24,6 +24,8 @@ COPY --from=build --chown=1001:0 /opt/app-root/ /opt/app-root/
 COPY ./8Knot/ /opt/app-root/src/
 
 ENV PATH="/opt/app-root/bin:$PATH"
+# Polars runs single-threaded: Celery forks workers, and each runs one chart at a time
+ENV POLARS_MAX_THREADS=1
 
 WORKDIR /opt/app-root/src
 

@@ -9,6 +9,7 @@ description = "Dash app built by Red Hat's Open Source Program Office to analyze
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "adbc-driver-postgresql~=1.13",
     "alembic~=1.16",
     "celery~=5.5",
     "dash~=3.2.0",
@@ -21,6 +22,7 @@ dependencies = [
     "numpy~=2.0",
     "pandas~=2.3.0",
     "plotly~=6.3",
+    "polars>=2.1,<2.2",
     "psycopg2-binary==2.9.9",
     "pyarrow~=21.0",
     "python-dateutil~=2.9",
