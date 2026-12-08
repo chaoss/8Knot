@@ -248,8 +248,10 @@ def retrieve_from_cache_pl(
     query = f"SELECT * FROM {tablename} t WHERE t.repo_id = ANY($1::int[])"  # nosec B608
 
     logging.warning(f"{tablename} - LOADING DATA FROM CACHE")
+    start = time.perf_counter()
     df = pl.read_database_uri(
         query, cache_uri, engine="adbc", execute_options={"parameters": ([int(r) for r in repolist],)}
     )
     logging.warning(f"{tablename} - DATA LOADED - {df.shape} rows,cols")
+    query_metrics.timing("cache_read", tablename, time.perf_counter() - start)
     return df
