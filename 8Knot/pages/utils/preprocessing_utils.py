@@ -45,14 +45,26 @@ def cntrb_per_file(df):
 
 
 def open_counts(created: pd.Series, closed: pd.Series, dates: pd.DatetimeIndex) -> np.ndarray:
-    """Count open items per date: #{created <= d} - #{closed <= d, closed not null}."""
+    """
+    Count items open on each date: created on or before it and not closed by it.
+
+    Args:
+        created (pd.Series): creation time per item; items without one are skipped.
+        closed (pd.Series): close time per item, NaT if still open.
+        dates (pd.DatetimeIndex): dates to count on.
+
+    Returns:
+        np.ndarray: number of open items on each date.
+    """
+    # work in int64 nanoseconds
     valid_created = created.notna().to_numpy()
     created_ns = created.dt.as_unit("ns").astype("int64").to_numpy()[valid_created]
     valid_closed = closed.notna().to_numpy()[valid_created]
     closed_ns = closed.dt.as_unit("ns").astype("int64").to_numpy()[valid_created][valid_closed]
-    # Rows closed before creation are never open; clamping cancels their +1/-1.
+    # an item closed before it was created is never open: treat it as closed at creation
     closed_ns = np.sort(np.maximum(closed_ns, created_ns[valid_closed]))
     dates_ns = dates.as_unit("ns").asi8
+    # open on a date = created on or before it, minus closed on or before it
     return np.searchsorted(np.sort(created_ns), dates_ns, side="right") - np.searchsorted(
         closed_ns, dates_ns, side="right"
     )

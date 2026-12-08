@@ -209,7 +209,7 @@ def process_data(df: pd.DataFrame, interval, start_date, end_date, label_filter)
     # df for open issues for time interval
     df_open = dates.to_frame(index=False, name="Date")
 
-    # open(d) = #{created <= d} - #{closed <= d, closed not null}
+    # number of issues open on each date
     df_open["Open"] = open_counts(df["created_at"], df["closed_at"], dates)
 
     # formatting for graph generation

@@ -162,7 +162,7 @@ def process_data(df: pd.DataFrame, interval):
     # df for open prs from time interval
     df_open = dates.to_frame(index=False, name="Date")
 
-    # open(d) = #{created <= d} - #{closed <= d, closed not null}
+    # number of PRs open on each date
     df_open["Open"] = open_counts(df["created_at"], df["closed_at"], dates)
 
     df_open["Date"] = df_open["Date"].dt.strftime("%Y-%m-%d")
