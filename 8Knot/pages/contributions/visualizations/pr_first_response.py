@@ -97,7 +97,7 @@ def pr_first_response_graph(repolist, num_days, bot_switch):
 
 
 def process_data(df: pd.DataFrame, num_days):
-    """Count daily open and promptly responded PRs without rescanning the frame per day."""
+    """Count open PRs and PRs responded to within num_days, per day."""
     # convert to datetime objects rather than strings
     df["msg_timestamp"] = pd.to_datetime(df["msg_timestamp"], utc=True)
     df["pr_created_at"] = pd.to_datetime(df["pr_created_at"], utc=True)
@@ -121,6 +121,7 @@ def process_data(df: pd.DataFrame, num_days):
     # df for open prs and responded to prs in time interval
     df_pr_responses = dates.to_frame(index=False, name="Date")
 
+    # open PRs and promptly answered PRs on each day
     df_pr_responses["Open"], df_pr_responses["Response"] = first_response_counts(df, dates, num_days)
 
     df_pr_responses["Date"] = df_pr_responses["Date"].dt.strftime("%Y-%m-%d")
