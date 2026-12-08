@@ -13,7 +13,7 @@ import cache_manager.cache_facade as cf
 def pr_response_query(self, repos):
     """
     (Worker Query)
-    Executes SQL query against Augur database for contributor data.
+    Executes SQL query against Augur database for PR response data.
 
     This query gets the messages that are in response to a pr if any exists,
     if not the msg_timestamp is null. It takes in the data
@@ -21,7 +21,10 @@ def pr_response_query(self, repos):
 
     explorer_pr_response is a materialized view on the database for quicker run time and
     may not be in your augur database. The SQL query content can be found
-    in docs/materialized_views/explorer_pr_response.sql
+    in docs/materialized_views/explorer_pr_reponse.sql
+
+    The view is reached through pull_requests so the join can use its
+    (pull_request_id, id) index, which a filter on id alone cannot.
 
     Args:
     -----
