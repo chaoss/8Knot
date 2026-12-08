@@ -43,6 +43,7 @@ def _import_viz(module_name: str):
 
 pr_staleness = _import_viz("pages.contributions.visualizations.pr_staleness")
 issue_staleness = _import_viz("pages.contributions.visualizations.issue_staleness")
+staleness_utils = importlib.import_module("pages.utils.staleness_utils")
 
 
 def _old_get_new_staling_stale_up_to(df: pd.DataFrame, date, staling_interval: int, stale_interval: int):
@@ -194,17 +195,17 @@ def test_count_new_staling_stale_helper_directly():
         utc=True,
     )
     dates = pd.date_range("2024-01-01", "2024-01-04", freq="D", tz="UTC")
-    new, staling, stale = pr_staleness.count_new_staling_stale(pd.Series(created), pd.Series(closed), dates, 1, 3)
+    new, staling, stale = staleness_utils.count_new_staling_stale(pd.Series(created), pd.Series(closed), dates, 1, 3)
     np.testing.assert_array_equal(new, np.array([1, 1, 0, 0], dtype=np.int64))
     np.testing.assert_array_equal(staling, np.array([0, 0, 1, 0], dtype=np.int64))
     np.testing.assert_array_equal(stale, np.array([0, 0, 0, 1], dtype=np.int64))
 
     # Empty inputs and empty dates return zeroed int64 arrays.
     empty_s = pd.to_datetime(pd.Series([], dtype="object"), utc=True)
-    for arr in pr_staleness.count_new_staling_stale(empty_s, empty_s, dates, 7, 30):
+    for arr in staleness_utils.count_new_staling_stale(empty_s, empty_s, dates, 7, 30):
         np.testing.assert_array_equal(arr, np.zeros(4, dtype=np.int64))
     empty_dates = pd.DatetimeIndex([], tz="UTC")
-    for arr in pr_staleness.count_new_staling_stale(pd.Series(created), pd.Series(closed), empty_dates, 7, 30):
+    for arr in staleness_utils.count_new_staling_stale(pd.Series(created), pd.Series(closed), empty_dates, 7, 30):
         np.testing.assert_array_equal(arr, np.array([], dtype=np.int64))
 
 
