@@ -73,23 +73,4 @@ def issues_query(self, repos):
         n_repolist_uses=2,
     )
 
-    """
-    Old post-processing steps:
-
-    df = df[df["pull_request_id"].isnull()]
-    df = df.drop(columns="pull_request_id")
-    df = df.sort_values(by="created")
-
-    # change to compatible type and remove all data that has been incorrectly formated
-    df["created"] = pd.to_datetime(df["created"], utc=True).dt.date
-    df = df[df.created < dt.date.today()]
-
-    # reformat reporter_id and issue_closer
-    df["reporter_id"] = df["reporter_id"].astype(str)
-    df["reporter_id"] = df["reporter_id"].str[:15]
-
-    df["issue_closer"] = df["issue_closer"].astype(str)
-    df["issue_closer"] = df["issue_closer"].str[:15]
-    """
-
     logging.warning(f"{issues_query.__name__} COLLECTION - END")
