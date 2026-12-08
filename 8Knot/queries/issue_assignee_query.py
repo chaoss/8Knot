@@ -13,32 +13,26 @@ import cache_manager.cache_facade as cf
 def issue_assignee_query(self, repos):
     """
     (Worker Query)
-    Executes SQL query against Augur database for issue assignment data.
+    Caches issue assignment events for the given repos from the CollectOSS database.
 
-    Explorer_issue_assignments is a materialized view on the database for quicker run time and
-    may not be in your augur database. The SQL query content can be found
-    in docs/materialized_views/explorer_issue_assignments.sql
-
-    The view is reached through issues so the join can use its
-    issue_id index, which a filter on id alone cannot.
+    Reads the explorer_issue_assignments materialized view
+    (docs/materialized_views/explorer_issue_assignments.sql). The view is joined through
+    issues so the query can use the view's issue_id index; a filter
+    on the view's repo id alone cannot.
 
     Args:
-    -----
-        repo_ids ([str]): repos that SQL query is executed on.
-    Returns:
-    --------
-        dict: Results from SQL query, interpreted from pd.to_dict('records')
+        repos ([int]): repo ids to query.
     """
     logging.warning(f"{issue_assignee_query.__name__} COLLECTION - START")
 
     if len(repos) == 0:
         return None
 
-    query_string = f"""
+    query_string = """
                     SELECT
                         ia.issue_id,
                         ia.id,
-                        -- below are timestamp not timestamptz
+                        -- timestamp, not timestamptz
                         ia.created,
                         ia.closed,
                         ia.assign_date,
@@ -52,32 +46,16 @@ def issue_assignee_query(self, repos):
                     WHERE
                         i.repo_id in %s
                         and ia.created < now()
+                        -- NULL means still open or never assigned
                         and (ia.closed < now() or ia.closed IS NULL)
                         and (ia.assign_date < now() or ia.assign_date IS NULL)
-                        -- have to accept NULL values because issues could still be open, or unassigned,
-                        -- and still be acceptable.
                 """
 
-    # used for caching
-    func_name = issue_assignee_query.__name__
-
-    # raises Exception on failure. Returns nothing.
+    # raises on failure
     cf.caching_wrapper(
-        func_name=func_name,
+        func_name=issue_assignee_query.__name__,
         query=query_string,
         repolist=repos,
     )
-
-    """
-    Old post-processing steps:
-
-    #id as string and slice to remove excess 0s
-    df["assignee"] = df["assignee"].astype(str)
-    df["assignee"] = df["assignee"].str[:15]
-
-    # change to compatible type and remove all data that has been incorrectly formated
-    df["created"] = pd.to_datetime(df["created"], utc=True).dt.date
-    df = df[df.created < dt.date.today()]
-    """
 
     logging.warning(f"{issue_assignee_query.__name__} COLLECTION - END")
