@@ -222,6 +222,7 @@ def process_data(df: pd.DataFrame, interval, assign_req, start_date, end_date):
     else:
         df_assign["end_date"] = df_assign.start_date + pd.DateOffset(years=1)
 
+    # one row of per-bucket assignment counts per contributor
     counts = contributor_assignment_counts(df, df_assign, contributors)
     for index, contrib in enumerate(contributors):
         df_assign[contrib] = counts[index]

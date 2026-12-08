@@ -135,6 +135,7 @@ def process_data(df: pd.DataFrame, interval):
     else:
         df_assign["end_date"] = df_assign.start_date + pd.DateOffset(years=1)
 
+    # open PRs and net assignments per bucket; unassigned is the open PRs left over
     open_counts, assigned_counts = aggregate_assignment_counts(df, df_assign, "pull_request_id")
     df_assign["Assigned"] = assigned_counts
     df_assign["Unassigned"] = open_counts - assigned_counts

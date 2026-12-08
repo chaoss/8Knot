@@ -133,6 +133,7 @@ def process_data(df: pd.DataFrame, interval):
     else:
         df_assign["end_date"] = df_assign.start_date + pd.DateOffset(years=1)
 
+    # open issues and net assignments per bucket; unassigned is the open issues left over
     open_counts, assigned_counts = aggregate_assignment_counts(df, df_assign, "issue_id")
     df_assign["Assigned"] = assigned_counts
     df_assign["Unassigned"] = open_counts - assigned_counts
