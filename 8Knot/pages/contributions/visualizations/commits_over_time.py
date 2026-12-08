@@ -101,8 +101,8 @@ def commits_over_time_graph(repolist, interval):
 def process_data(df: pl.DataFrame, interval):
     """Distinct commits per interval (D/W/M/Y), oldest first."""
     # round each commit date down to the start of its interval
-    every = preproc_utils.TRUNCATE_EVERY[interval]
-    period_start = pl.col("author_date").str.to_date("%Y-%m-%d").dt.truncate(every).alias("Date")
+    interval_length = preproc_utils.TRUNCATE_EVERY[interval]  # e.g. "M" -> "1mo"
+    period_start = pl.col("author_date").str.to_date("%Y-%m-%d").dt.truncate(interval_length).alias("Date")
     df = df.select(period_start, pl.col("commit_hash")).drop_nulls("Date")
 
     # count each commit hash once per interval, even if it appears in several rows

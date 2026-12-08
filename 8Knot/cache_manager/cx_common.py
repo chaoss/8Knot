@@ -38,4 +38,6 @@ cache_cx_string = make_dsn(
     port=env_port,
 )
 
+# URI form of the same connection, used by Polars (ADBC driver) in cache_facade.retrieve_from_cache_pl;
+# user and password are URL-encoded so special characters don't break the URI
 cache_uri = f"postgresql://{quote(env_user, safe='')}:{quote(env_password, safe='')}@{env_host}:{env_port}/{env_dbname}"

@@ -239,8 +239,17 @@ def retrieve_from_cache_pl(
     repolist: list[int],
 ) -> pl.DataFrame:
     """
-    For a given table in cache, get all results with a matching repo_id
-    directly as a Polars dataframe.
+    Polars version of retrieve_from_cache: for a given table in cache, get all rows
+    whose repo_id is in repolist, read directly into a Polars dataframe.
+
+    Reads over ADBC (Arrow), which is faster and uses less memory than the pandas path.
+
+    Args:
+        tablename (str): cache table to read, named after its query function
+        repolist (list[int]): repo ids to fetch
+
+    Returns:
+        pl.DataFrame: matching rows; empty if none
     """
     # repo ids are bound as a parameter; a table name cannot be, so it must be a plain identifier
     if not tablename.isidentifier():
