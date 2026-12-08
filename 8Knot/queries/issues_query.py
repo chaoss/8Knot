@@ -13,22 +13,14 @@ import cache_manager.cache_facade as cf
 def issues_query(self, repos):
     """
     (Worker Query)
-    Executes SQL query against Augur database for issue data.
+    Caches issues (excluding PRs) with their labels for the given repos from the CollectOSS database.
+
+    Labels are aggregated per issue in a CTE filtered by repo, so issue_labels is read
+    through its repo_id index instead of scanned in full. Label order within the
+    labels string is unspecified; the views only test it with str.contains.
 
     Args:
-    -----
-        repo_ids ([str]): repos that SQL query is executed on.
-
-    Returns:
-    --------
-        dict: Results from SQL query, interpreted from pd.to_dict('records')
-
-    Notes:
-    ------
-        Labels are pre-aggregated in a CTE scoped to the requested repos so
-        issue_labels is read via its repo_id index instead of a full scan; the
-        outer GROUP BY and ORDER BY are dropped (consumers filter labels with
-        str.contains, order-insensitive).
+        repos ([int]): repo ids to query.
     """
 
     logging.warning(f"{issues_query.__name__} COLLECTION - START")
@@ -38,6 +30,7 @@ def issues_query(self, repos):
 
     query_string = f"""
                     WITH labels_agg AS (
+                        -- one comma-separated label string per issue in the requested repos
                         SELECT
                             issue_id,
                             STRING_AGG(label_text, ', ') AS labels
@@ -53,7 +46,7 @@ def issues_query(self, repos):
                         i.gh_issue_id AS gh_issue,
                         left(i.reporter_id::text, 15) as reporter_id,
                         left(i.cntrb_id::text, 15) as issue_closer,
-                        -- timestamps are not timestamptz
+                        -- timestamp, not timestamptz
                         i.created_at,
                         i.closed_at,
                         la.labels
@@ -65,9 +58,8 @@ def issues_query(self, repos):
                         r.repo_id in %s
                         and i.pull_request_id is null
                         and i.created_at < now()
+                        -- NULL closed_at means still open
                         and (i.closed_at < now() or i.closed_at IS NULL)
-                        -- have to accept NULL values because issues could still be open, or unassigned,
-                        -- and still be acceptable.
                     """
 
     # used for caching
