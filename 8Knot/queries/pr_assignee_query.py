@@ -13,11 +13,14 @@ import cache_manager.cache_facade as cf
 def pr_assignee_query(self, repos):
     """
     (Worker Query)
-    Executes SQL query against Augur database for contributor data.
+    Executes SQL query against Augur database for PR assignment data.
 
     Explorer_pr_assignments is a materialized view on the database for quicker run time and
     may not be in your augur database. The SQL query content can be found
     in docs/materialized_views/explorer_pr_assignments.sql
+
+    The view is reached through pull_requests so the join can use its
+    pull_request_id index, which a filter on id alone cannot.
 
     Args:
     -----

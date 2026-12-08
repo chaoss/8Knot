@@ -13,11 +13,14 @@ import cache_manager.cache_facade as cf
 def issue_assignee_query(self, repos):
     """
     (Worker Query)
-    Executes SQL query against Augur database for contributor data.
+    Executes SQL query against Augur database for issue assignment data.
 
     Explorer_issue_assignments is a materialized view on the database for quicker run time and
     may not be in your augur database. The SQL query content can be found
     in docs/materialized_views/explorer_issue_assignments.sql
+
+    The view is reached through issues so the join can use its
+    issue_id index, which a filter on id alone cannot.
 
     Args:
     -----
