@@ -3,7 +3,7 @@ import pandas as pd
 
 
 def _response_intervals(df, dates):
-    """Convert response timestamps and build shared open-PR interval indices."""
+    """Return naive timestamps, open PRs per day, and each PR's open day span [start, end)."""
     days = dates.tz_convert(None).to_numpy(dtype="datetime64[ns]")
     created = df["pr_created_at"].dt.tz_convert(None).to_numpy(dtype="datetime64[ns]")
     closed = df["pr_closed_at"].dt.tz_convert(None).to_numpy(dtype="datetime64[ns]")
