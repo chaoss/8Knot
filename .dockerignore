@@ -1,0 +1,17 @@
+# Secrets
+.env
+.env.*
+**/.env
+
+# Version control history
+.git
+.jj
+
+# Local virtualenvs
+.venv
+venv/
+
+# Python build junk
+**/__pycache__
+**/*.pyc
+**/*.egg-info
