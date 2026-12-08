@@ -15,6 +15,9 @@ def prs_query(self, repos):
     (Worker Query)
     Executes SQL query against Augur database for pull request data.
 
+    Merged events are filtered by repo in a CTE so pull_request_events is read
+    through its repo_id index instead of scanned in full.
+
     Args:
     -----
         repo_ids ([str]): repos that SQL query is executed on.
