@@ -87,18 +87,4 @@ def affiliation_query(self, repos):
         query=query_string,
         repolist=repos,
     )
-    """
-    Old post-processing steps:
-
-    # reformat cntrb_id
-    df["cntrb_id"] = df["cntrb_id"].astype(str)
-    df["cntrb_id"] = df["cntrb_id"].str[:15]
-
-    df = df.sort_values(by="created")
-
-    # change to compatible type and remove all data that has been incorrectly formatted
-    df["created"] = pd.to_datetime(df["created"], utc=True).dt.date
-    df = df[df.created < dt.date.today()]
-
-    """
     logging.warning(f"{affiliation_query.__name__} COLLECTION - END")
