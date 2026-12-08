@@ -215,7 +215,7 @@ def process_data(df: pd.DataFrame, interval, staling_interval, stale_interval, b
     # df for new, staling, and stale issues for time interval
     df_status = dates.to_frame(index=False, name="Date")
 
-    # count new, staling, and stale open issues per date via cumulative searchsorted arrays
+    # number of New, Staling and Stale open issues on each date
     df_status["New"], df_status["Staling"], df_status["Stale"] = count_new_staling_stale(
         df["created_at"], df["closed_at"], dates, staling_interval, stale_interval
     )
