@@ -1,20 +1,26 @@
-FROM registry.access.redhat.com/ubi9/python-312:latest
+# syntax=docker/dockerfile:1
 
-COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /bin/uv
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+# ---- Build stage: full image (compilers, headers), used only to install packages
+FROM registry.access.redhat.com/ubi9/python-312:latest AS build
 
-ENV UV_PROJECT_ENVIRONMENT=/opt/app-root/
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/opt/app-root/ \
+    UV_PYTHON_DOWNLOADS=never
 
-WORKDIR /opt/app-root/
-COPY pyproject.toml pyproject.toml
-COPY uv.lock uv.lock
-RUN uv sync --python=/opt/app-root/bin/python --locked --no-install-project --no-dev --no-cache
+# Copied (not bind-mounted: SELinux on Podman blocks reading those) into this throwaway stage only,
+# outside /opt/app-root so they aren't carried into the runtime image.
+WORKDIR /tmp/build/
+COPY pyproject.toml uv.lock ./
+# uv is mounted only for this step. The cache mount keeps downloaded packages between builds.
+RUN --mount=from=ghcr.io/astral-sh/uv:0.9.5,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/opt/app-root/src/.cache/uv,uid=1001 \
+    uv sync --python=/opt/app-root/bin/python --locked --no-install-project --no-dev
 
-# remove uv binary copied in earlier to hopefully save some space
-USER root
-RUN rm /bin/uv pyproject.toml uv.lock
-USER default
+# ---- Runtime stage: minimal UBI with only the Python runtime
+FROM registry.access.redhat.com/ubi9/python-312-minimal:latest
 
+COPY --from=build --chown=1001:0 /opt/app-root/ /opt/app-root/
 COPY ./8Knot/ /opt/app-root/src/
 
 ENV PATH="/opt/app-root/bin:$PATH"
