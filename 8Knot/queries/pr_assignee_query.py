@@ -28,7 +28,7 @@ def pr_assignee_query(self, repos):
     if len(repos) == 0:
         return None
 
-    query_string = f"""
+    query_string = """
                     SELECT
                         pa.pull_request_id,
                         pa.id,
@@ -51,26 +51,11 @@ def pr_assignee_query(self, repos):
                         and (pa.assign_date < now() or pa.assign_date IS NULL)
                 """
 
-    # used for caching
-    func_name = pr_assignee_query.__name__
-
-    # raises Exception on failure. Returns nothing.
+    # raises on failure
     cf.caching_wrapper(
-        func_name=func_name,
+        func_name=pr_assignee_query.__name__,
         query=query_string,
         repolist=repos,
     )
-
-    """
-    Old post-processing steps:
-
-    # id as string and slice to remove excess 0s
-    df["assignee"] = df["assignee"].astype(str)
-    df["assignee"] = df["assignee"].str[:15]
-
-    # change to compatible type and remove all data that has been incorrectly formated
-    df["created"] = pd.to_datetime(df["created"], utc=True).dt.date
-    df = df[df.created < dt.date.today()]
-    """
 
     logging.warning(f"{pr_assignee_query.__name__} COLLECTION - END")
