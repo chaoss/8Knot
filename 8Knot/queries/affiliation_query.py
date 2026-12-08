@@ -13,24 +13,15 @@ import cache_manager.cache_facade as cf
 def affiliation_query(self, repos):
     """
     (Worker Query)
-    Executes SQL query against Augur database for organization affiliation data.
+    Caches contributor actions with company and emails for the given repos from the CollectOSS database.
 
-    Explorer_contributor_actions is a materialized view on the database for quicker run time and
-    may not be in your augur database. The SQL query content can be found
-    in docs/explorer_contributor_actions.sql
-
-    The contributor_emails CTE is scoped to the requested repos' contributors, so a
-    call does not aggregate every contributor on the server. No ORDER BY: consumers
-    sort in pandas and cache reads are unordered.
+    Reads the explorer_contributor_actions materialized view
+    (docs/materialized_views/explorer_contributor_actions.sql). Contributor emails are
+    aggregated only for contributors of the requested repos, not for every contributor.
+    No ORDER BY: cache reads are unordered and the views sort in pandas.
 
     Args:
-    -----
-        repo_ids ([str]): repos that SQL query is executed on.
-
-    Returns:
-    --------
-        dict: Results from SQL query, interpreted from pd.to_dict('records')
-
+        repos ([int]): repo ids to query.
     """
     logging.warning(f"{affiliation_query.__name__} COLLECTION - START")
 
@@ -39,8 +30,8 @@ def affiliation_query(self, repos):
 
     query_string = f"""
                     WITH repo_actions AS MATERIALIZED (
-                        -- MATERIALIZED pins the block-ordered bitmap heap scan
-                        -- even under the server-side cursor the cache pipeline uses.
+                        -- the requested repos' actions, read once
+                        -- MATERIALIZED keeps the fast bitmap scan under the server-side cursor
                         SELECT DISTINCT
                             c.cntrb_id,
                             timezone('utc', c.created_at) AS created_at,
@@ -50,18 +41,15 @@ def affiliation_query(self, repos):
                         FROM explorer_contributor_actions c
                         WHERE
                             c.repo_id IN %s
-                            -- created_at is timestamp without time zone; comparing it
-                            -- to a timestamp keeps the filter sargable and equivalent
-                            -- to timezone('utc', c.created_at) < now().
+                            -- same as timezone('utc', created_at) < now(), without converting every row
                             AND c.created_at < (now() AT TIME ZONE 'utc')
                     ),
                     repo_contributors AS (
+                        -- contributors of the requested repos
                         SELECT DISTINCT cntrb_id FROM repo_actions
                     ),
                     contributor_emails AS (
-                        -- pre-aggregate one email list per contributor so the main query
-                        -- avoids the alias JOIN explosion (O(N*A) -> O(N)); scoped to
-                        -- the requested repos' contributors.
+                        -- one email list per contributor, so the final join stays one row per action
                         SELECT
                             con.cntrb_id,
                             con.cntrb_company,
