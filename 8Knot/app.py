@@ -15,7 +15,9 @@ the neighbor 'app_callbacks.py' file.
 import os
 import sys
 import logging
+import hmac
 import dash
+from flask import Response, request
 import pandas as pd
 from sqlalchemy.exc import SQLAlchemyError
 import sqlalchemy as salc
@@ -28,6 +30,7 @@ import cache_manager.search_options as search_options
 import _login
 from _celery import celery_app, celery_manager
 import _bots as bots
+import query_metrics
 
 logging.basicConfig(format="%(asctime)s %(levelname)-8s %(message)s", level=logging.INFO)
 
@@ -150,6 +153,27 @@ def health_check():
     except Exception as e:
         logging.error(f"Health check failed: {e}")
         return {"status": "unhealthy", "error": str(e), "timestamp": str(pd.Timestamp.now())}, 500
+
+
+@server.route("/metrics")
+def query_metrics_endpoint():
+    """Prometheus endpoint for query metrics."""
+    token = os.getenv("QUERY_METRICS_TOKEN")
+    if not token:
+        return "", 404
+
+    authorization = request.headers.get("Authorization", "")
+    scheme, _, credentials = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not hmac.compare_digest(credentials.encode(), token.encode()):
+        return "", 401
+
+    try:
+        metrics = query_metrics.prometheus_text()
+    except Exception as e:
+        logging.error(f"Query metrics scrape failed: {e}")
+        return "", 503
+
+    return Response(metrics, content_type="text/plain; version=0.0.4; charset=utf-8")
 
 
 """DASH PAGES LAYOUT"""

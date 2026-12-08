@@ -7,7 +7,7 @@ name = "8Knot"
 dynamic = ["version"]
 description = "Dash app built by Red Hat's Open Source Program Office to analyze community and contribution data for git repositories"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "adbc-driver-postgresql~=1.13",
     "alembic~=1.16",
