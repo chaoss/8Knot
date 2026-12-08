@@ -203,12 +203,14 @@ def process_data(df: pl.DataFrame, action_type, top_k, start_date, end_date):
     """Contributions of one action type by the top k contributors, plus an "Other" row."""
     # filter by action first so fewer rows need date parsing
     df = df.filter(pl.col("Action").str.contains(action_type))
+    # keep contributions within the date picker range, bounds included
     df = preproc_utils.filter_date_range(df, "created_at", start_date, end_date)
 
-    # ties broken by cntrb_id so the top k is stable
+    # contributions per contributor, largest first; ties broken by cntrb_id so the top k is stable
     df = df.group_by("cntrb_id").agg(pl.len().cast(pl.Int64).alias(action_type))
     df = df.sort([action_type, "cntrb_id"], descending=[True, False])
 
+    # keep the top k; everyone else's contributions go into one "Other" row
     t_sum = df[action_type].sum()
     df = df.head(top_k)
     other = pl.DataFrame({"cntrb_id": ["Other"], action_type: [t_sum - df[action_type].sum()]})

@@ -94,25 +94,32 @@ def contrib_activity_cycle_graph(repolist, interval):
 
 
 def process_data(df: pl.DataFrame, interval):
-    """Author and committer activity per hour of day ("H") or per weekday."""
-    # timestamps are text "YYYY-MM-DD HH:MM:SS"; the first 13 chars are the hour
+    """Author and committer activity per hour of day ("H") or per weekday ("D")."""
+    # timestamps are local-time text "YYYY-MM-DD HH:MM:SS"; keep the first 13 chars, "YYYY-MM-DD HH",
+    # so no timezone conversion happens (same as the previous str[:-6] trick)
     author_hour = pl.col("author_timestamp").str.slice(0, 13)
     committer_hour = pl.col("committer_timestamp").str.slice(0, 13)
 
-    # count a commit once when author and committer times fall in the same hour
+    # each commit is one author activity plus one committer activity;
+    # if both happened in the same hour (usually the same person), count it once
     hours = df.select(
         pl.when(author_hour == committer_hour).then(None).otherwise(author_hour).alias("author_hour"),
         committer_hour.alias("committer_hour"),
     )
+    # stack author and committer hours into one list of activities
     activity = pl.concat([hours["author_hour"], hours["committer_hour"]]).drop_nulls()
 
     if interval == "H":
+        # hour of day: "HH" at chars 11-12
         column, values = "Hour", activity.str.slice(11, 2).cast(pl.Int8)
     else:
+        # weekday of the date part, Monday=1 ... Sunday=7
         column, values = "Weekday", activity.str.slice(0, 10).str.to_date("%Y-%m-%d").dt.weekday()
 
+    # number of activities per hour or weekday
     counts = values.alias(column).to_frame().group_by(column).agg(pl.len().cast(pl.Int64).alias("count"))
     if column == "Weekday":
+        # weekday numbers to names; create_figure sets the Monday-to-Sunday order
         days = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday"}
         counts = counts.with_columns(pl.col("Weekday").replace_strict(days, return_dtype=pl.String))
     return counts.sort(column)

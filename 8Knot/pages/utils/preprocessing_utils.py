@@ -52,10 +52,11 @@ def parse_cache_timestamp(column: str, time_zone: str | None = None) -> pl.Expr:
 
 
 def filter_date_range(df: pl.DataFrame, column: str, start_date, end_date) -> pl.DataFrame:
-    """Keep rows whose text timestamp falls within inclusive date bounds; the column itself is left unchanged."""
+    """Keep rows with start_date <= column <= end_date; a None bound is open. The column stays as text."""
     if start_date is None and end_date is None:
         return df
-    # parse the text timestamps once into a temporary column, filter on it, then drop it
+    # parse the text timestamps once (as UTC, like the pandas version) into a temporary column,
+    # compare it with the date picker bounds, then drop it
     parsed = "__parsed_timestamp"
     timestamp = pl.col(parsed)
     bounds = []

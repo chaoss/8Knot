@@ -109,6 +109,8 @@ def commit_domains_graph(repolist, num, start_date, end_date):
 
 def process_data(df: pl.DataFrame, num, start_date, end_date):
     """Commits per email domain; domains with <= num commits are grouped into "Other"."""
+    # keep commits whose author_timestamp is within the date picker range, bounds included;
+    # a missing start or end date leaves that side open, as before
     df = preproc_utils.filter_date_range(df, "author_timestamp", start_date, end_date)
 
     # domain = lowercased text after the last "@"; non-emails become null and are dropped

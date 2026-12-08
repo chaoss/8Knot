@@ -105,6 +105,7 @@ def process_data(df: pl.DataFrame, interval):
     period_start = pl.col("author_date").str.to_date("%Y-%m-%d").dt.truncate(every).alias("Date")
     df = df.select(period_start, pl.col("commit_hash")).drop_nulls("Date")
 
+    # count each commit hash once per interval, even if it appears in several rows
     df = df.group_by("Date").agg(pl.col("commit_hash").drop_nulls().n_unique().cast(pl.Int64))
     return df.with_columns(pl.col("Date").cast(pl.Datetime("ns"))).sort("Date")
 

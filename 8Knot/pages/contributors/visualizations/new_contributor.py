@@ -102,6 +102,7 @@ def process_data(df: pl.DataFrame, interval):
     df = df.group_by("cntrb_id").agg(pl.col("created_at").min())
     df = df.with_columns(preproc_utils.parse_cache_timestamp("created_at"))
 
+    # round each first contribution down to the start of its interval, then count contributors per interval
     period_start = pl.col("created_at").dt.truncate(preproc_utils.TRUNCATE_EVERY[interval]).alias("Date")
     df_contribs = df.group_by(period_start).agg(pl.len().cast(pl.Int64).alias("contribs")).sort("Date")
 
