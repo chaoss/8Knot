@@ -13,6 +13,7 @@ from app import augur, celery_app
 from flask_login import current_user
 import cache_manager.cache_facade as cf
 import cache_manager.search_options as search_options
+import query_metrics
 from queries.issues_query import issues_query as iq
 from queries.commits_query import commits_query as cq
 from queries.contributors_query import contributors_query as cnq
@@ -355,6 +356,16 @@ def multiselect_values_to_repo_ids(search_button_clicks, user_vals):
             dash.no_update,
         )
 
+    # record searched repos and orgs for query metrics; skipped when the
+    # callback fires on page load with the default selection, so that the
+    # default doesn't sit at the top of the counts forever. An org search
+    # counts only the org, never the repos it expands to.
+    if search_button_clicks:
+        for git_url in augur.repo_ids_to_git(repos):
+            query_metrics.search("repo", git_url)
+        for o in orgs:
+            query_metrics.search("org", o)
+
     org_repos = [repo_id for members in orgs.values() for repo_id in members]
     logging.warning(f"ORG_REPOS: {org_repos}")
 
@@ -524,8 +535,9 @@ def run_queries(repos):
             logging.warning(f"{f.__name__} - NO DISPATCH - ALL REPOS IN CACHE")
             continue
 
-        # add job to queue
-        j = f.apply_async(args=[not_ready], queue="data")
+        # add job to queue; km_sent stamps the dispatch for the
+        # queue_wait/e2e metrics recorded in _celery.py
+        j = f.apply_async(args=[not_ready], queue="data", headers={"km_sent": time.time()})
 
         # add job promise to local promise list
         jobs.append(j)
