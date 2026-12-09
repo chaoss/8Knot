@@ -75,14 +75,6 @@ for browser/warm overlap comes from the per-repo claims in
 
 ## Verification
 
-Mocked scheduling tests, plus the real bulk resolver on a throwaway PostgreSQL
-(set `QUERY_TEST_DSN` to a **test-only** database):
-
-```sh
-QUERY_TEST_DSN='host=127.0.0.1 port=5432 dbname=prewarm_test user=postgres password=test' \
-  uv run pytest -q tests/test_prewarm.py
-```
-
 Full-stack acceptance needs a deployed image, populated CollectOSS, broker and
 completed refreshes, and was not run locally. On staging after a planned reset:
 run the warm command (exit 0, a verified line per org); rerun it (`0 tasks
