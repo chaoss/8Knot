@@ -6,12 +6,10 @@ It's typically easiest and best-practice to use a db migration
 tool instead of doing error-prone manual administration like this.
 
 Tables are still defined as raw CREATE UNLOGGED TABLE IF NOT EXISTS blocks
-below, so adding a table only takes SQL.
-
-Those blocks can't change a table that already exists, so changes to
-existing tables are alembic migrations (migrations/), applied on boot. The
-CREATE blocks define a fresh cache and migrations upgrade existing ones,
-the groundwork for a persistent cache. Migrations are hand-written raw SQL.
+below, and every schema change, including a new table, is also an alembic
+migration (migrations/). The CREATE blocks define a fresh cache, which is
+then stamped at head; migrations upgrade existing ones, the groundwork for a
+persistent cache. Migrations are hand-written raw SQL.
 
 Existing caches start from the current schema, including issues_query.labels.
 Migration history starts empty; the first schema change gets revision 1.
@@ -47,10 +45,10 @@ To add a new table to the cache, simply copy an existing table
 creation block from those below. Given that you're creating a table
 for a query in the 'queries/' folder, name the table the same name
 as the query function. Name the columns of the table, and give their
-types, and everything should work!
+types, and add an alembic migration that creates the same table.
 
-To change an existing table (add/drop/rename a column, change a type), add
-an alembic migration:
+To add a table or change an existing one (add/drop/rename a column, change
+a type), add an alembic migration:
 
     cd 8Knot/cache_manager
     alembic revision -m "describe change"   # assigns the next numeric revision
@@ -608,15 +606,12 @@ def db_init() -> int:
 
         schema_exists = _cache_schema_exists()
 
-        # Stamp before creating tables, so a retry after an interrupted
-        # bootstrap doesn't replay old migrations over the new tables.
-        if not schema_exists:
-            _stamp_cache_schema()
-
-        _create_application_tables()
-
+        # Existing caches only run migrations; fresh caches get the current schema and are stamped at head.
         if schema_exists:
             _run_cache_migrations()
+        else:
+            _create_application_tables()
+            _stamp_cache_schema()
 
         # Reconcile indexes after migrations so they reflect the final schema.
         _ensure_repo_id_indexes()
