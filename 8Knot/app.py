@@ -158,13 +158,13 @@ def health_check():
 @server.route("/metrics")
 def query_metrics_endpoint():
     """Prometheus endpoint for query metrics."""
-    token = os.getenv("QUERY_METRICS_TOKEN")
+    token = os.getenv("QUERY_METRICS_TOKEN", "").strip()
     if not token:
         return "", 404
 
     authorization = request.headers.get("Authorization", "")
     scheme, _, credentials = authorization.partition(" ")
-    if scheme.lower() != "bearer" or not hmac.compare_digest(credentials.encode(), token.encode()):
+    if scheme.lower() != "bearer" or not hmac.compare_digest(credentials.strip().encode(), token.encode()):
         return "", 401
 
     try:
