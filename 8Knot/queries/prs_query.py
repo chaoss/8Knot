@@ -29,6 +29,11 @@ def prs_query(self, repos):
         return None
 
     query_string = """
+                    WITH merged_events AS (
+                        SELECT pull_request_id, cntrb_id
+                        FROM pull_request_events
+                        WHERE repo_id IN %s AND action = 'merged'
+                    )
                     SELECT
                         r.repo_id,
                         r.repo_name,
@@ -42,8 +47,8 @@ def prs_query(self, repos):
                         left(pre.cntrb_id::text, 15) AS merger_cntrb_id
                     FROM repo r
                     JOIN pull_requests pr ON r.repo_id = pr.repo_id
-                    LEFT JOIN pull_request_events pre
-                        ON pr.pull_request_id = pre.pull_request_id AND pre.action = 'merged'
+                    LEFT JOIN merged_events pre
+                        ON pr.pull_request_id = pre.pull_request_id
                     WHERE
                         r.repo_id IN %s
                         and pr.pr_created_at < now()
@@ -51,7 +56,6 @@ def prs_query(self, repos):
                         and (pr.pr_merged_at < now() or pr.pr_merged_at IS NULL)
                         -- have to accept NULL values because PRs could still be open, or unassigned,
                         -- and still be acceptable.
-                    ORDER BY pr.pr_created_at
                     """
 
     # used for caching
@@ -62,6 +66,7 @@ def prs_query(self, repos):
         func_name=func_name,
         query=query_string,
         repolist=repos,
+        n_repolist_uses=2,
     )
     """
     Old post-processing steps:

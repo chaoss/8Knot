@@ -3,11 +3,13 @@ import dash_bootstrap_components as dbc
 import plotly.graph_objects as go
 from dash.dependencies import Input, Output
 import pandas as pd
+import polars as pl
 import logging
 from dateutil.relativedelta import *  # type: ignore
 from pages.utils.graph_utils import get_graph_time_values
 from queries.QUERY_NAME import QUERY_NAME as QUERY_INITIALS
 import cache_manager.cache_facade as cf
+import pages.utils.preprocessing_utils as preproc_utils
 from pages.utils.job_utils import nodata_graph, POLL_INTERVAL_MS
 from components.visualization import VisualizationAIO
 import time
@@ -32,6 +34,11 @@ NOTE: VARIABLES TO CHANGE:
 
 NOTE: Data queried from Augur is a Postgres->Postgres transaction. If the data that resides in cache requires a pre-processing
         step before it can be used in analysis, it will likely reside in 8Knot/8Knot/pages/utils/preprocessing_utils.py, but "your mileage my vary".
+
+NOTE: Data processing uses Polars, much faster than pandas on large repo sets. Load with cf.retrieve_from_cache_pl,
+        do all the processing in process_data, and convert only its small result to pandas (.to_pandas()) for Plotly.
+        Cache timestamps are text: parse them with preproc_utils.parse_cache_timestamp, filter date pickers with
+        preproc_utils.filter_date_range, and round to D/W/M/Y intervals with preproc_utils.TRUNCATE_EVERY.
 
 NOTE: IMPORTING A VISUALIZATION INTO A PAGE
 (1) Include the visualization file in the visualization folder for the respective page
@@ -167,13 +174,13 @@ def NAME_OF_VISUALIZATION_graph(repolist, interval):
     start = time.perf_counter()
 
     # GET ALL DATA FROM POSTGRES CACHE
-    df = cf.retrieve_from_cache(
+    df = cf.retrieve_from_cache_pl(
         tablename=QUERY_INITIALS.__name__,
         repolist=repolist,
     )
 
     # test if there is data
-    if df.empty:
+    if df.is_empty():
         logging.warning(f"{VIZ_ID} - NO DATA AVAILABLE")
         return nodata_graph
 
@@ -181,29 +188,30 @@ def NAME_OF_VISUALIZATION_graph(repolist, interval):
     """
     # remove bot data
     if bot_switch:
-        df = df[~df["cntrb_id"].isin(app.bots_list)]
+        df = df.filter(~pl.col("cntrb_id").is_in(app.bots_list))
     """
 
     # function for all data pre processing, COULD HAVE ADDITIONAL INPUTS AND OUTPUTS
     df = process_data(df, interval)
 
-    fig = create_figure(df, interval)
+    # Plotly takes pandas; only the small processed result is converted
+    fig = create_figure(df.to_pandas(), interval)
 
     logging.warning(f"{VIZ_ID} - END - {time.perf_counter() - start}")
     return fig
 
 
-def process_data(df: pd.DataFrame, interval):
+def process_data(df: pl.DataFrame, interval):
     """Implement your custom data-processing logic in this function.
     The output of this function is the data you intend to create a visualization with,
     requiring no further processing."""
 
     # convert to datetime objects rather than strings
     # ADD ANY OTHER COLUMNS WITH DATETIME
-    df["COLUMN_WITH_DATETIME"] = pd.to_datetime(df["COLUMN_WITH_DATETIME"], utc=True)
+    df = df.with_columns(preproc_utils.parse_cache_timestamp("COLUMN_WITH_DATETIME", time_zone="UTC"))
 
     # order values chronologically by COLUMN_TO_SORT_BY date
-    df = df.sort_values(by="COLUMN_TO_SORT_BY", axis=0, ascending=True)
+    df = df.sort("COLUMN_TO_SORT_BY")
 
     """LOOK AT OTHER VISUALIZATIONS TO SEE IF ANY HAVE A SIMILAR DATA PROCESS"""
 
