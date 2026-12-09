@@ -38,6 +38,9 @@
     --multiselect-item-margin: 2px 4px;
 }
 
+.app-container>.container-fluid {
+    padding: auto 0;
+}
 
 /* Main Layout Container */
 
@@ -377,15 +380,6 @@ a.sidebar-section-text {
     justify-content: space-evenly;
     /* Vertically align child text elements */
     align-items: center;
-}
-
-
-/* Storage Quota Warning */
-
-.storage-quota-warning {
-    display: none;
-    margin-top: var(--spacing-sm);
-    margin-bottom: 0;
 }
 
 

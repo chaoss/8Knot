@@ -1,0 +1,23 @@
+name: Python tests
+
+on:  # yamllint disable-line rule:truthy
+  pull_request:
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12"]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv sync --frozen --python ${{ matrix.python }}
+      # tests that need a database skip themselves when QUERY_TEST_DSN is not set
+      - run: uv run pytest -q tests

@@ -15,17 +15,22 @@ the neighbor 'app_callbacks.py' file.
 import os
 import sys
 import logging
+import hmac
 import dash
+from flask import Response, request
 import pandas as pd
 from sqlalchemy.exc import SQLAlchemyError
 import sqlalchemy as salc
 import plotly.io as plt_io
 import dash_bootstrap_components as dbc
 import dash_bootstrap_templates as dbt
+import psycopg2
 from db_manager.collectoss_manager import CollectOSSManager
+import cache_manager.search_options as search_options
 import _login
 from _celery import celery_app, celery_manager
 import _bots as bots
+import query_metrics
 
 logging.basicConfig(format="%(asctime)s %(levelname)-8s %(message)s", level=logging.INFO)
 
@@ -45,8 +50,15 @@ except KeyError:
 except SQLAlchemyError:
     sys.exit(1)
 
-# grab list of projects and orgs from Augur database.
-augur.multiselect_startup()
+# Require a successful sync before serving: an older populated index would not trigger empty-table recovery.
+try:
+    search_options.sync(augur.multiselect_startup)
+except psycopg2.Error:
+    logging.exception("SEARCH_OPTIONS: failed to sync to postgres-cache")
+    raise
+except RuntimeError:
+    # an empty CollectOSS (e.g. a fresh instance) must not stop the app; the existing index is kept
+    logging.exception("SEARCH_OPTIONS: CollectOSS returned no options, serving the existing index")
 
 
 """IMPORT AFTER GLOBAL VARIABLES SET"""
@@ -141,6 +153,27 @@ def health_check():
     except Exception as e:
         logging.error(f"Health check failed: {e}")
         return {"status": "unhealthy", "error": str(e), "timestamp": str(pd.Timestamp.now())}, 500
+
+
+@server.route("/metrics")
+def query_metrics_endpoint():
+    """Prometheus endpoint for query metrics."""
+    token = os.getenv("QUERY_METRICS_TOKEN")
+    if not token:
+        return "", 404
+
+    authorization = request.headers.get("Authorization", "")
+    scheme, _, credentials = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not hmac.compare_digest(credentials.encode(), token.encode()):
+        return "", 401
+
+    try:
+        metrics = query_metrics.prometheus_text()
+    except Exception as e:
+        logging.error(f"Query metrics scrape failed: {e}")
+        return "", 503
+
+    return Response(metrics, content_type="text/plain; version=0.0.4; charset=utf-8")
 
 
 """DASH PAGES LAYOUT"""

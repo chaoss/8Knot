@@ -2,12 +2,14 @@ import dash_bootstrap_components as dbc
 from dash import callback
 from dash.dependencies import Input, Output
 import pandas as pd
+import polars as pl
 import logging
 import plotly.express as px
 from pages.utils.graph_utils import get_graph_time_values, baby_blue
 from queries.commits_query import commits_query as cmq
 from pages.utils.job_utils import nodata_graph, POLL_INTERVAL_MS
 import time
+import pages.utils.preprocessing_utils as preproc_utils
 import cache_manager.cache_facade as cf
 from components.visualization import VisualizationAIO
 
@@ -77,50 +79,35 @@ def commits_over_time_graph(repolist, interval):
     logging.warning("COMMITS_OVER_TIME_VIZ - START")
 
     # GET ALL DATA FROM POSTGRES CACHE
-    df = cf.retrieve_from_cache(
+    df = cf.retrieve_from_cache_pl(
         tablename=cmq.__name__,
         repolist=repolist,
     )
 
     # test if there is data
-    if df.empty:
+    if df.is_empty():
         logging.warning("COMMITS OVER TIME - NO DATA AVAILABLE")
         return nodata_graph
 
     # function for all data pre processing
     df_created = process_data(df, interval)
 
-    fig = create_figure(df_created, interval)
+    fig = create_figure(df_created.to_pandas(), interval)
 
     logging.warning(f"COMMITS_OVER_TIME_VIZ - END - {time.perf_counter() - start}")
     return fig
 
 
-def process_data(df: pd.DataFrame, interval):
-    # convert to datetime objects with consistent column name
-    # incoming value should be a posix integer.
-    df["author_date"] = pd.to_datetime(df["author_date"], utc=True)
-    df.rename(columns={"author_date": "created_at"}, inplace=True)
+def process_data(df: pl.DataFrame, interval):
+    """Distinct commits per interval (D/W/M/Y), oldest first."""
+    # round each commit date down to the start of its interval
+    interval_length = preproc_utils.TRUNCATE_EVERY[interval]  # e.g. "M" -> "1mo"
+    period_start = pl.col("author_date").str.to_date("%Y-%m-%d").dt.truncate(interval_length).alias("Date")
+    df = df.select(period_start, pl.col("commit_hash")).drop_nulls("Date")
 
-    # variable to slice on to handle weekly period edge case
-    period_slice = None
-    if interval == "W":
-        # this is to slice the extra period information that comes with the weekly case
-        period_slice = 10
-
-    # get the count of commits in the desired interval in pandas period format, sort index to order entries
-    df_created = (
-        df.groupby(by=df.created_at.dt.to_period(interval))["commit_hash"]
-        .nunique()
-        .reset_index()
-        .rename(columns={"created_at": "Date"})
-    )
-
-    # converts date column to a datetime object, converts to string first to handle period information
-    # the period slice is to handle weekly corner case
-    df_created["Date"] = pd.to_datetime(df_created["Date"].astype(str).str[:period_slice])
-
-    return df_created
+    # count each commit hash once per interval, even if it appears in several rows
+    df = df.group_by("Date").agg(pl.col("commit_hash").drop_nulls().n_unique().cast(pl.Int64))
+    return df.with_columns(pl.col("Date").cast(pl.Datetime("ns"))).sort("Date")
 
 
 def create_figure(df_created: pd.DataFrame, interval):

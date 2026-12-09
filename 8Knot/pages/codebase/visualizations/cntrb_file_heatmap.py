@@ -90,8 +90,8 @@ gc_cntrb_file_heatmap = VisualizationAIO(
 def repo_dropdown(repo_ids):
     # array to hold repo_id and git url pairing for dropdown
     data_array = []
-    for repo_id in repo_ids:
-        entry = {"value": str(repo_id), "label": augur.repo_id_to_git(repo_id)}
+    for repo_id, label in zip(repo_ids, augur.repo_ids_to_git(repo_ids)):
+        entry = {"value": str(repo_id), "label": label}
         data_array.append(entry)
 
     # Select first repo with valid cached data as default
@@ -445,7 +445,7 @@ def cntrb_to_last_activity(df_actions: pd.DataFrame, df_dynamic_directory: pd.Da
 
     # get list of dates of the most recent activity for each contributor for each file
     df_dynamic_directory["dates"] = df_dynamic_directory.apply(
-        lambda row: [last_contrb[x] for x in row.cntrb_ids],
+        lambda row: [last_contrb[x] for x in row.cntrb_ids if x in last_contrb],
         axis=1,
     )
 
