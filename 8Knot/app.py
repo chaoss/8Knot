@@ -50,6 +50,9 @@ except KeyError:
 except SQLAlchemyError:
     sys.exit(1)
 
+# legacy name kept for existing imports; new code uses `collectoss`
+collectoss = augur
+
 # Require a successful sync before serving: an older populated index would not trigger empty-table recovery.
 try:
     search_options.sync(augur.multiselect_startup)
