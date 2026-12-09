@@ -5,6 +5,10 @@ from typing import Optional
 
 # All-in-One Components should be suffixed with 'AIO'
 class VisualizationAIO(dbc.Card):
+    # DOM ids of every card built so far (page layouts build them at import),
+    # so a shared link can tell whether its target graph still exists.
+    anchors: set[str] = set()
+
     def __init__(
         self,
         page: str,
@@ -30,6 +34,8 @@ class VisualizationAIO(dbc.Card):
         self.page = page
         self.viz_id = viz_id
         self.nav_id = id
+        anchor = self.nav_id if self.nav_id is not None else f"{self.page}-{self.viz_id}"
+        VisualizationAIO.anchors.add(anchor)
 
         if controls is None:
             controls = []
@@ -43,14 +49,24 @@ class VisualizationAIO(dbc.Card):
                             [
                                 dbc.Col(html.H3(title, id=f"graph-title-{page}-{viz_id}", className="card-title")),
                                 dbc.Col(
-                                    dbc.Button(
-                                        "About Graph",
-                                        id={"type": "popover-target", "index": f"{page}-{viz_id}"},
-                                        color="outline-secondary",
-                                        size="sm",
-                                        className="about-graph-button",
-                                    ),
+                                    [
+                                        dbc.Button(
+                                            [html.I(className="fas fa-share-alt me-1"), "Share"],
+                                            id={"type": "share-btn", "anchor": anchor},
+                                            color="outline-info",
+                                            size="sm",
+                                            className="share-graph-button me-2",
+                                        ),
+                                        dbc.Button(
+                                            "About Graph",
+                                            id={"type": "popover-target", "index": f"{page}-{viz_id}"},
+                                            color="outline-secondary",
+                                            size="sm",
+                                            className="about-graph-button",
+                                        ),
+                                    ],
                                     width="auto",
+                                    className="d-flex align-items-center",
                                 ),
                             ],
                             align="center",
@@ -90,7 +106,7 @@ class VisualizationAIO(dbc.Card):
                 ),
             ],
             className=class_name,
-            id=(self.nav_id if self.nav_id is not None else f"{self.page}-{self.viz_id}"),
+            id=anchor,
         )
 
     # callback for graph info popover

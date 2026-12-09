@@ -321,6 +321,22 @@ class CollectOSSManager:
                 org_repos.setdefault(name, []).append(repo_id)
         return org_repos
 
+    def org_keys_to_ids(self, keys: list[str]) -> dict[str, int]:
+        """Map searchbar org keys (lowercased names) to their stable repo_group_id."""
+        if not keys:
+            return {}
+        query = salc.text("SELECT lower(rg_name), repo_group_id FROM repo_groups WHERE lower(rg_name) = ANY(:keys)")
+        with self.engine.connect() as conn:
+            return dict(conn.execute(query, {"keys": keys}).all())
+
+    def org_ids_to_names(self, org_ids: list[int]) -> dict[int, str]:
+        """Map repo_group_ids to the orgs' current names, so a link survives a rename."""
+        if not org_ids:
+            return {}
+        query = salc.text("SELECT repo_group_id, rg_name FROM repo_groups WHERE repo_group_id = ANY(:ids)")
+        with self.engine.connect() as conn:
+            return dict(conn.execute(query, {"ids": org_ids}).all())
+
     def initial_multiselect_option(self):
         """Getter method for the initial multiselect option.
             May be overwritten by the environment.
