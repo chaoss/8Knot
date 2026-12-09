@@ -1,10 +1,8 @@
-"""Encode/decode the share-link state payload (versioned JSON -> gzip -> base64url)."""
+"""Encode/decode the share-link ?state= payload: versioned, delta-encoded id lists -> base64url."""
 
 from __future__ import annotations
 
-import io
-import gzip
-import json
+import zlib
 import base64
 from collections.abc import Callable
 
@@ -20,88 +18,97 @@ MAX_ENCODED_LEN = 4000
 # Caps on payload collections — bounds the work a crafted link can cause.
 _MAX_REPO_IDS = 10_000
 _MAX_ORG_IDS = 1_000
-
-# Maps an OLD version -> a function upgrading a payload by one version (must
-# bump "v"). decode_state walks this chain, so bumping CURRENT_VERSION does not
-# break previously issued links: they are upgraded in memory on read. Example
-# when introducing v2:  MIGRATIONS = {1: _v1_to_v2}
-MIGRATIONS: dict[int, Callable[[dict], dict]] = {}
+_MAX_ID = 2**63 - 1  # Postgres bigint; larger ids would fail the lookup query
+_MAX_VARINT_BYTES = 10
 
 
-def _migrate(payload: dict) -> dict | None:
-    """Upgrade a payload to CURRENT_VERSION, or None if no path exists."""
-    v = payload.get("v")
-    while v != CURRENT_VERSION:
-        migrate = MIGRATIONS.get(v)
-        if migrate is None:
-            return None
-        payload = migrate(payload)
-        new_v = payload.get("v")
-        if new_v == v:  # a migration that doesn't advance would loop forever
-            return None
-        v = new_v
-    return payload
+def _varint(n: int) -> bytes:
+    """LEB128-encode a non-negative int."""
+    out = bytearray()
+    while n > 0x7F:
+        out.append((n & 0x7F) | 0x80)
+        n >>= 7
+    out.append(n)
+    return bytes(out)
 
 
-def encode_state(repo_ids: list[int], org_ids: list[int], anchor: str | None) -> str:
-    payload = {
-        "v": CURRENT_VERSION,
-        "repo_ids": repo_ids,
-        "org_ids": org_ids,
-        "anchor": anchor,
-    }
-    raw = json.dumps(payload, separators=(",", ":")).encode()
-    compressed = gzip.compress(raw, compresslevel=9)
-    return base64.urlsafe_b64encode(compressed).decode().rstrip("=")
+def _read_varint(buf: bytes, pos: int) -> tuple[int, int]:
+    """Read one LEB128 int at pos; raises on a truncated or overlong value."""
+    n = 0
+    for i in range(_MAX_VARINT_BYTES):
+        b = buf[pos + i]
+        n |= (b & 0x7F) << (7 * i)
+        if not b & 0x80:
+            return n, pos + i + 1
+    raise ValueError("varint too long")
 
 
-def _is_valid_shape(p: dict) -> bool:
-    """Type-check every payload field so downstream consumers can rely on it.
+def encode_state(repo_ids: list[int], org_ids: list[int]) -> str | None:
+    """Pack each id list as a count plus gaps between its sorted ids, deflated when that is shorter.
 
-    Valid JSON can still carry hostile shapes (lists where strings belong,
-    unhashable values) that would raise in downstream lookups. bool is
-    excluded from ints because isinstance(True, int) is True.
+    Byte 0 is ``CURRENT_VERSION << 1 | deflated``. Pill order is not preserved.
+    Returns None when the selection exceeds the caps decode_state enforces.
     """
-    anchor = p.get("anchor")
-    if anchor is not None and not isinstance(anchor, str):
-        return False
-    repo_ids = p.get("repo_ids", [])
-    if not isinstance(repo_ids, list) or len(repo_ids) > _MAX_REPO_IDS:
-        return False
-    if not all(isinstance(r, int) and not isinstance(r, bool) for r in repo_ids):
-        return False
-    org_ids = p.get("org_ids", [])
-    if not isinstance(org_ids, list) or len(org_ids) > _MAX_ORG_IDS:
-        return False
-    if not all(isinstance(o, int) and not isinstance(o, bool) for o in org_ids):
-        return False
-    return True
+    body = bytearray()
+    for ids, cap in ((repo_ids, _MAX_REPO_IDS), (org_ids, _MAX_ORG_IDS)):
+        ids = sorted(set(ids))
+        if len(ids) > cap:
+            return None
+        body += _varint(len(ids))
+        prev = 0
+        for i in ids:
+            body += _varint(i - prev)
+            prev = i
+    if len(body) > MAX_DECODED_BYTES:
+        return None
+    deflater = zlib.compressobj(9, zlib.DEFLATED, -15)
+    packed = deflater.compress(bytes(body)) + deflater.flush()
+    deflated = len(packed) < len(body)
+    blob = bytes([CURRENT_VERSION << 1 | deflated]) + (packed if deflated else body)
+    return base64.urlsafe_b64encode(blob).decode().rstrip("=")
+
+
+def _parse_v1(body: bytes) -> dict | None:
+    pos = 0
+    lists = []
+    for cap in (_MAX_REPO_IDS, _MAX_ORG_IDS):
+        count, pos = _read_varint(body, pos)
+        if count > cap:
+            return None
+        ids, prev = [], 0
+        for _ in range(count):
+            gap, pos = _read_varint(body, pos)
+            prev += gap
+            ids.append(prev)
+        if prev > _MAX_ID:
+            return None
+        lists.append(ids)
+    if pos != len(body):  # trailing bytes mean a malformed blob
+        return None
+    return {"repo_ids": lists[0], "org_ids": lists[1]}
+
+
+# Format version -> body parser. A format change bumps CURRENT_VERSION and keeps
+# the old parser here (returning the same dict shape) so issued links still open.
+_PARSERS: dict[int, Callable[[bytes], dict | None]] = {1: _parse_v1}
 
 
 def decode_state(encoded: str) -> dict | None:
-    """Decode a ?state= blob into a validated payload dict, or None if invalid."""
+    """Decode a ?state= blob into ``{"repo_ids": [...], "org_ids": [...]}``, or None if invalid."""
     try:
         if not encoded or len(encoded) > MAX_ENCODED_LEN:
             return None
-
-        padded = encoded + "=" * (-len(encoded) % 4)
-        compressed = base64.urlsafe_b64decode(padded)
-
-        # Bounded read: detect oversize without materializing a bomb.
-        with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as f:
-            raw = f.read(MAX_DECODED_BYTES + 1)
-        if len(raw) > MAX_DECODED_BYTES:
+        data = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+        parse = _PARSERS.get(data[0] >> 1)
+        if parse is None:
             return None
-
-        payload = json.loads(raw)
-        if not isinstance(payload, dict):
-            return None
-        if payload.get("v") != CURRENT_VERSION:
-            payload = _migrate(payload)  # old link: upgrade rather than reject
-            if payload is None:
+        body = data[1:]
+        if data[0] & 1:
+            # Bounded inflate: detect oversize without materializing a bomb.
+            inflater = zlib.decompressobj(-15)
+            body = inflater.decompress(body, MAX_DECODED_BYTES)
+            if inflater.unconsumed_tail or inflater.unused_data or not inflater.eof:
                 return None
-        if not _is_valid_shape(payload):
-            return None
-        return payload
+        return parse(body)
     except Exception:
         return None

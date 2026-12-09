@@ -1,8 +1,9 @@
 """
 Callbacks for the shareable URL system.
 
-The whole share is carried in the URL: the searchbar selection + target graph
-are serialized into a versioned gzip+base64url payload under ``?state=``. No
+The whole share is carried in the URL: the searchbar selection is packed into a
+versioned binary base64url payload under ``?state=`` (see ``url_state``) and the
+target graph is the ``#fragment``. No
 database — the link is self-contained and survives any cache reset. (A
 DB-backed short-URL layer, ``?s=<id>``, is a planned follow-up PR.)
 
@@ -84,18 +85,14 @@ def _split_selection(selection: list[str] | None) -> tuple[list[int], list[int]]
 def _build_share_url(selection: list[str], pathname: str, href: str, anchor: str | None) -> str | None:
     """Encode the selection into a self-contained share URL.
 
-    ``anchor`` is the card's DOM id as ``VisualizationAIO`` sets it, so it is
-    both the URL fragment and the graph identifier in the payload. Returns
-    None when the selection is too large to fit in a link.
+    ``anchor`` is the card's DOM id as ``VisualizationAIO`` sets it; it travels
+    only as the URL fragment. Returns None when the selection is too large to
+    fit in a link.
     """
     repo_ids, org_ids = _split_selection(selection)
     base_url = url_utils.extract_base_url(href)
-    encoded = url_state.encode_state(
-        repo_ids=repo_ids,
-        org_ids=org_ids,
-        anchor=anchor,
-    )
-    if len(encoded) > url_state.MAX_ENCODED_LEN:
+    encoded = url_state.encode_state(repo_ids=repo_ids, org_ids=org_ids)
+    if encoded is None or len(encoded) > url_state.MAX_ENCODED_LEN:
         return None
     return url_utils.compose_share_url(base_url, encoded, pathname, anchor)
 
@@ -208,9 +205,10 @@ clientside_callback(
     Output("share-load-alert", "is_open"),
     Output("share-load-alert", "children"),
     Input("url", "search"),
+    State("url", "hash"),
     prevent_initial_call=False,
 )
-def handle_share_url(search):
+def handle_share_url(search, url_hash):
     """Resolve a ``?state=`` URL into a payload for the load pipeline.
 
     The only callback reading ``url.search``; it writes only to its own store
@@ -240,8 +238,8 @@ def handle_share_url(search):
 
     # A renamed/removed graph still loads the shared selection; only the
     # scroll target is gone.
-    anchor = state.get("anchor")
-    if anchor is not None and anchor not in VisualizationAIO.anchors:
+    anchor = (url_hash or "").lstrip("#")
+    if anchor and anchor not in VisualizationAIO.anchors:
         warnings.append("The graph referenced by this link no longer exists.")
 
     if missing:
