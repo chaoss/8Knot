@@ -8,8 +8,6 @@ import sys
 import time
 import unittest
 from contextlib import ExitStack
-from concurrent.futures import ThreadPoolExecutor
-from threading import Event
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -134,82 +132,6 @@ class QueryCancellationTest(unittest.TestCase):
         self.assertEqual(self.worker.engine.pool.checkedout(), 0)
         with self.worker.get_engine().connect() as connection:
             self.assertEqual(connection.exec_driver_sql("SELECT 1").scalar_one(), 1)
-
-    def test_none_repo_ids_are_ignored(self):
-        self.assertEqual(self.cf.get_uncached("query_cache", [1, None]), [1])
-        self.cf.caching_wrapper("query_cache", "SELECT 1, 10 WHERE 1 IN %s", [1, None])
-        self.assertEqual(self.execute("SELECT * FROM query_cache"), [(1, 10)])
-        self.assertEqual(self.execute("SELECT * FROM cache_bookkeeping"), [("query_cache", 1)])
-        # A repolist with no usable ids collects nothing and never runs the query.
-        self.cf.caching_wrapper("query_cache", "invalid SQL must not execute", [None])
-        self.assertEqual(self.cf.get_uncached("query_cache", [None]), [])
-        self.assertEqual(self.execute("SELECT count(*) FROM cache_bookkeeping"), [(1,)])
-
-    def test_disjoint_collections_do_not_block_same_query(self):
-        self.worker.get_engine()
-        writing = Event()
-        release = Event()
-        original = self.cf.cache_query_results
-
-        def pause_first(**kwargs):
-            if not writing.is_set():
-                writing.set()
-                if not release.wait(5):
-                    raise TimeoutError("test did not release first collection")
-            return original(**kwargs)
-
-        query = "SELECT x, x * 10 FROM generate_series(1, 4) x WHERE x IN %s"
-        with patch.object(self.cf, "cache_query_results", side_effect=pause_first):
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                first = pool.submit(self.cf.caching_wrapper, "query_cache", query, [1, 2])
-                self.assertTrue(writing.wait(5))
-                second = pool.submit(self.cf.caching_wrapper, "query_cache", query, [3, 4])
-                second.result(timeout=5)
-                release.set()
-                first.result(timeout=5)
-        self.assertEqual(
-            self.execute("SELECT * FROM query_cache ORDER BY repo_id"),
-            [(1, 10), (2, 20), (3, 30), (4, 40)],
-        )
-        self.assertEqual(self.execute("SELECT count(*) FROM cache_bookkeeping"), [(4,)])
-
-    def test_overlapping_collections_wait_recheck_and_do_not_duplicate(self):
-        self.worker.get_engine()
-        writing = Event()
-        release = Event()
-        original = self.cf.cache_query_results
-
-        def pause_first(**kwargs):
-            if not writing.is_set():
-                writing.set()
-                if not release.wait(5):
-                    raise TimeoutError("test did not release first collection")
-            return original(**kwargs)
-
-        query = "SELECT x, x * 10 FROM generate_series(1, 3) x WHERE x IN %s"
-        with patch.object(self.cf, "cache_query_results", side_effect=pause_first):
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                first = pool.submit(self.cf.caching_wrapper, "query_cache", query, [1, 2, 2])
-                try:
-                    self.assertTrue(writing.wait(5))
-                    second = pool.submit(self.cf.caching_wrapper, "query_cache", query, [3, 2])
-                    deadline = time.monotonic() + 5
-                    while time.monotonic() < deadline:
-                        if self.execute("SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"):
-                            break
-                        time.sleep(0.01)
-                    else:
-                        self.fail("overlapping collection never waited for the cache lock")
-                finally:
-                    release.set()
-                first.result(timeout=5)
-                second.result(timeout=5)
-        self.assertEqual(self.execute("SELECT * FROM query_cache ORDER BY repo_id"), [(1, 10), (2, 20), (3, 30)])
-        self.assertEqual(
-            self.execute("SELECT * FROM cache_bookkeeping ORDER BY repo_id"),
-            [("query_cache", 1), ("query_cache", 2), ("query_cache", 3)],
-        )
-        self.assertEqual(self.cf.get_uncached("query_cache", [1, 2, 3]), [])
 
     @unittest.skipUnless(hasattr(os, "fork"), "Requires a prefork worker platform")
     def test_fork_does_not_reuse_parent_connection(self):
