@@ -32,7 +32,7 @@ from dash.dependencies import Input, Output, State, ALL
 from flask_login import current_user
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import augur
+from app import collectoss
 import cache_manager.url_state as url_state
 from components.visualization import VisualizationAIO
 from pages.utils import url_utils
@@ -72,7 +72,7 @@ def _split_selection(selection: list[str] | None) -> tuple[list[int], list[int]]
     selection = selection or []
     repo_ids = [int(v) for v in selection if SearchItem.from_id(v) == SearchItem.REPO]
     names = [v for v in selection if SearchItem.from_id(v) == SearchItem.ORG]
-    org_id_by_key = augur.org_keys_to_ids(names)
+    org_id_by_key = collectoss.org_keys_to_ids(names)
     org_ids = [org_id_by_key[n] for n in names if n in org_id_by_key]
 
     group_names = [n[len(GROUP_PREFIX) :] for n in names if n not in org_id_by_key and n.startswith(GROUP_PREFIX)]
@@ -109,9 +109,9 @@ def _resolve_selection(repo_ids: list[int], org_ids: list[int]) -> tuple[list[di
     # dict.fromkeys dedupes a crafted payload while preserving order —
     # duplicate option values break the Mantine MultiSelect.
     repo_ids = list(dict.fromkeys(repo_ids))
-    augur.repo_ids_to_git(repo_ids)  # loads labels for ids this process hasn't seen
+    collectoss.repo_ids_to_git(repo_ids)  # loads labels for ids this process hasn't seen
     for rid in repo_ids:
-        git_url = augur.repo_id_to_repo_git.get(rid)
+        git_url = collectoss.repo_id_to_repo_git.get(rid)
         if git_url:
             options.append(_format_search_option({"value": str(rid), "label": git_url}))
             values.append(str(rid))
@@ -119,7 +119,7 @@ def _resolve_selection(repo_ids: list[int], org_ids: list[int]) -> tuple[list[di
             missing.append(rid)
 
     org_ids = list(dict.fromkeys(org_ids))
-    org_names = augur.org_ids_to_names(org_ids)
+    org_names = collectoss.org_ids_to_names(org_ids)
     for oid in org_ids:
         name = org_names.get(oid)
         if name and name.lower() in values:
