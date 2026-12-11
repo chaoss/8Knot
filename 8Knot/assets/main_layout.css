@@ -810,6 +810,17 @@ button.about-graph-button:hover {
     background-color: rgba(64, 64, 64, 0.1);
 }
 
+/* Share button keeps Bootstrap's info text color but uses the About Graph outline */
+.graph-container .share-graph-button,
+button.share-graph-button {
+    border: 0.5px solid var(--multiselect-hover-bg);
+}
+
+.graph-container .share-graph-button:hover,
+button.share-graph-button:hover {
+    border-color: #606060;
+}
+
 
 /* ==== CARD STYLES ==== */
 

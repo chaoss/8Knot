@@ -1,6 +1,7 @@
 services:
   db-init:
     image: localhost/8knot:dev
+    pull_policy: build
     build:
       context: .
       dockerfile: ./docker/Dockerfile
@@ -31,6 +32,7 @@ services:
 
   app-server:
     image: localhost/8knot:dev
+    pull_policy: never
     command:
       [
         "gunicorn",
@@ -71,6 +73,7 @@ services:
 
   worker-callback:
     image: localhost/8knot:dev
+    pull_policy: never
     command: ["celery", "-A", "app:celery_app", "worker", "--loglevel=INFO", "--concurrency=8", "--time-limit=700", "--soft-time-limit=630"]
     depends_on:
       redis-broker:
@@ -87,6 +90,7 @@ services:
 
   worker-query:
     image: localhost/8knot:dev
+    pull_policy: never
     command:
       [
         "celery",

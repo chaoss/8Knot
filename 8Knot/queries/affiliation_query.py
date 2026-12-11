@@ -13,20 +13,15 @@ import cache_manager.cache_facade as cf
 def affiliation_query(self, repos):
     """
     (Worker Query)
-    Executes SQL query against Augur database for organization affiliation data.
+    Caches contributor actions with company and emails for the given repos from the CollectOSS database.
 
-    Explorer_contributor_actions is a materialized view on the database for quicker run time and
-    may not be in your augur database. The SQL query content can be found
-    in docs/explorer_contributor_actions.sql
+    Reads the explorer_contributor_actions materialized view
+    (docs/materialized_views/explorer_contributor_actions.sql). Contributor emails are
+    aggregated only for contributors of the requested repos, not for every contributor.
+    No ORDER BY: cache reads are unordered and the views sort in pandas.
 
     Args:
-    -----
-        repo_ids ([str]): repos that SQL query is executed on.
-
-    Returns:
-    --------
-        dict: Results from SQL query, interpreted from pd.to_dict('records')
-
+        repos ([int]): repo ids to query.
     """
     logging.warning(f"{affiliation_query.__name__} COLLECTION - START")
 
@@ -34,9 +29,27 @@ def affiliation_query(self, repos):
         return None
 
     query_string = f"""
-                    WITH contributor_emails AS (
-                        -- pre-aggregate one email list per contributor so the main query
-                        -- avoids the alias JOIN explosion (O(N*A) -> O(N)).
+                    WITH repo_actions AS MATERIALIZED (
+                        -- the requested repos' actions, read once
+                        -- MATERIALIZED keeps the fast bitmap scan under the server-side cursor
+                        SELECT DISTINCT
+                            c.cntrb_id,
+                            timezone('utc', c.created_at) AS created_at,
+                            c.repo_id,
+                            c.login,
+                            c.action
+                        FROM explorer_contributor_actions c
+                        WHERE
+                            c.repo_id IN %s
+                            -- same as timezone('utc', created_at) < now(), without converting every row
+                            AND c.created_at < (now() AT TIME ZONE 'utc')
+                    ),
+                    repo_contributors AS (
+                        -- contributors of the requested repos
+                        SELECT DISTINCT cntrb_id FROM repo_actions
+                    ),
+                    contributor_emails AS (
+                        -- one email list per contributor, so the final join stays one row per action
                         SELECT
                             con.cntrb_id,
                             con.cntrb_company,
@@ -47,25 +60,22 @@ def affiliation_query(self, repos):
                                 ),
                                 ''
                             ) AS email_list
-                        FROM contributors con
+                        FROM repo_contributors rc
+                        JOIN contributors con ON con.cntrb_id = rc.cntrb_id
                         JOIN contributors_aliases ca ON con.cntrb_id = ca.cntrb_id,
                         LATERAL unnest(ARRAY[ca.alias_email, con.cntrb_email, con.cntrb_canonical]) AS e
                         GROUP BY con.cntrb_id, con.cntrb_company
                     )
                     SELECT DISTINCT
-                        left(c.cntrb_id::text, 15) AS cntrb_id,
-                        timezone('utc', c.created_at) AS created_at,
-                        c.repo_id,
-                        c.login,
-                        c.action,
+                        left(ra.cntrb_id::text, 15) AS cntrb_id,
+                        ra.created_at,
+                        ra.repo_id,
+                        ra.login,
+                        ra.action,
                         ce.cntrb_company,
                         ce.email_list
-                    FROM explorer_contributor_actions c
-                    JOIN contributor_emails ce ON c.cntrb_id = ce.cntrb_id
-                    WHERE
-                        c.repo_id IN %s
-                        AND timezone('utc', c.created_at) < now()
-                    ORDER BY created_at
+                    FROM repo_actions ra
+                    JOIN contributor_emails ce ON ra.cntrb_id = ce.cntrb_id
                     """
 
     # used for caching
@@ -77,18 +87,4 @@ def affiliation_query(self, repos):
         query=query_string,
         repolist=repos,
     )
-    """
-    Old post-processing steps:
-
-    # reformat cntrb_id
-    df["cntrb_id"] = df["cntrb_id"].astype(str)
-    df["cntrb_id"] = df["cntrb_id"].str[:15]
-
-    df = df.sort_values(by="created")
-
-    # change to compatible type and remove all data that has been incorrectly formatted
-    df["created"] = pd.to_datetime(df["created"], utc=True).dt.date
-    df = df[df.created < dt.date.today()]
-
-    """
     logging.warning(f"{affiliation_query.__name__} COLLECTION - END")
