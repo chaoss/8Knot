@@ -315,8 +315,8 @@ def create_figure(df: pd.DataFrame, log):
     )
 
     fig.update_traces(
-        hovertemplate="Repo: %{customdata[0]}  <br>Total PRs: %{customdata[2]} <br>Total Issues: %{customdata[3]} "
-        + "<br>Total Contributors: %{customdata[4]}<br><extra></extra>",
+        hovertemplate="Repo: %{customdata[0]}  <br>Total PRs: %{customdata[1]} <br>Total Issues: %{customdata[2]} "
+        + "<br>Total Contributors: %{customdata[3]}<br><extra></extra>",
     )
 
     # layout styling
