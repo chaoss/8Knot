@@ -214,6 +214,7 @@ def process_data(df, threshold, window_width, step_size):
         df_final["PR Opened"],
         df_final["PR Comment"],
         df_final["PR Review"],
+        df_final["PR Merged"],
     ) = zip(
         *df_final.apply(
             lambda row: cntrb_prolificacy_over_time(df, row.period_from, row.period_to, window_width, threshold),
@@ -307,6 +308,16 @@ def create_figure(df_final, threshold, step_size):
                 showlegend=True,
                 marker=dict(color=baby_blue[10]),
             ),
+            go.Scatter(
+                name="PR Merged",
+                x=df_final["period_from"],
+                y=df_final["PR Merged"],
+                text=action_types[6],
+                customdata=customdata,
+                mode="lines",
+                showlegend=True,
+                marker=dict(color=baby_blue[0]),
+            ),
         ],
     )
 
@@ -349,7 +360,8 @@ def cntrb_prolificacy_over_time(df, period_from, period_to, window_width, thresh
     df_in_range = df.loc[time_mask]
 
     # initialize varibles to store contributor prolificacy accoding to action type
-    issueOpened, issueComment, issueClosed, prOpened, prReview, prComment = (
+    issueOpened, issueComment, issueClosed, prOpened, prReview, prComment, prMerged = (
+        None,
         None,
         None,
         None,
@@ -371,8 +383,9 @@ def cntrb_prolificacy_over_time(df, period_from, period_to, window_width, thresh
     prOpened = calc_lottery_factor(df_count_cntrbs, "PR Opened", threshold)
     prReview = calc_lottery_factor(df_count_cntrbs, "PR Review", threshold)
     prComment = calc_lottery_factor(df_count_cntrbs, "PR Comment", threshold)
+    prMerged = calc_lottery_factor(df_count_cntrbs, "PR Merged", threshold)
 
-    return issueOpened, issueComment, issueClosed, prOpened, prReview, prComment
+    return issueOpened, issueComment, issueClosed, prOpened, prReview, prComment, prMerged
 
 
 def calc_lottery_factor(df, action_type, threshold):

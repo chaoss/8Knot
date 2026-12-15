@@ -69,6 +69,10 @@ gc_contrib_importance_pie = VisualizationAIO(
                                 "label": "PR Comment",
                                 "value": "PR Comment",
                             },
+                            {
+                                "label": "PR Merged",
+                                "value": "PR Merged",
+                            },
                         ],
                         value="PR Review",
                         clearable=False,
