@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 
 
-def _assignment_diff(df, df_assign, rows, row_count):
-    """Return bucket bounds, timestamps and a row-by-bucket diff of assign (+1) / unassign (-1) events."""
+def _assignment_events(df, df_assign):
+    """Map assignment events to the buckets where they count."""
     # Compare as naive UTC nanoseconds so searchsorted works on plain arrays.
     starts = df_assign["start_date"].dt.tz_convert(None).to_numpy(dtype="datetime64[ns]")
     ends = df_assign["end_date"].dt.tz_convert(None).to_numpy(dtype="datetime64[ns]")
@@ -19,27 +19,47 @@ def _assignment_diff(df, df_assign, rows, row_count):
     closed_notna = ~pd.isna(closed)
     closed_buckets[closed_notna] = np.searchsorted(starts, closed[closed_notna], side="left")
     assign_buckets = np.searchsorted(ends, assign_date, side="left")
-    action = df["assignment_action"].to_numpy()
+    event_starts = np.maximum(created_buckets, assign_buckets)
+    action = df["assignment_action"]
+    valid = action.isin(["assigned", "unassigned"]).to_numpy() & ~pd.isna(assign_date)
+    valid &= event_starts < closed_buckets
+    signs = np.where(action.eq("assigned").fillna(False).to_numpy(), 1, -1)
+    events = (valid, event_starts[valid], closed_buckets[valid], signs[valid])
+    return starts, ends, created, closed, events
+
+
+def _assignment_diff(rows, row_count, n, events):
+    valid, event_starts, event_ends, signs = events
     diff = np.zeros((row_count, n + 1), dtype=np.int64)
-
-    # Each event counts from max(created_at, assign_date) through the last bucket before closure.
-    for event_action, sign in (("assigned", 1), ("unassigned", -1)):
-        events = (action == event_action) & ~pd.isna(assign_date)
-        event_starts = np.maximum(created_buckets[events], assign_buckets[events])
-        event_ends = closed_buckets[events]
-        valid = event_starts < event_ends
-        event_rows = rows[events]
-        np.add.at(diff, (event_rows[valid], event_starts[valid]), sign)
-        np.add.at(diff, (event_rows[valid], event_ends[valid]), -sign)
-
-    return starts, ends, created, closed, diff
+    event_rows = rows[valid]
+    np.add.at(diff, (event_rows, event_starts), signs)
+    np.add.at(diff, (event_rows, event_ends), -signs)
+    return diff
 
 
-def aggregate_assignment_counts(df, df_assign, item_column):
-    """Count open items and net assignments with an assignee-by-bucket difference array."""
-    # Net assignments: one diff row per assignee, summed over assignees per bucket.
-    assignee_rows, assignees = pd.factorize(df["assignee"], use_na_sentinel=False)
-    starts, ends, created, closed, diff = _assignment_diff(df, df_assign, assignee_rows, len(assignees))
+def _distinct_assigned_counts(item_ids, n, events):
+    valid, event_starts, event_ends, signs = events
+    event_ids = item_ids[valid]
+    changes = pd.DataFrame(
+        {
+            "item": np.concatenate((event_ids, event_ids)),
+            "bucket": np.concatenate((event_starts, event_ends)),
+            "delta": np.concatenate((signs, -signs)),
+        }
+    ).groupby(["item", "bucket"])["delta"].sum()
+
+    # Record only the buckets where a PR changes state to avoid a dense PR-by-bucket array.
+    active = changes.groupby(level="item").cumsum().gt(0).astype(np.int8)
+    previous = active.groupby(level="item").shift(fill_value=0)
+    assigned_diff = np.zeros(n + 1, dtype=np.int64)
+    buckets = active.index.get_level_values("bucket").to_numpy()
+    np.add.at(assigned_diff, buckets, (active - previous).to_numpy())
+    return np.cumsum(assigned_diff[:-1])
+
+
+def aggregate_assignment_counts(df, df_assign, item_column, *, distinct_items=False):
+    """Count open items and either net assignments or items with an active assignment."""
+    starts, ends, created, closed, events = _assignment_events(df, df_assign)
     n = len(starts)
 
     # Open items: count each item once (its first row), open from creation until closure.
@@ -54,8 +74,13 @@ def aggregate_assignment_counts(df, df_assign, item_column):
     np.add.at(open_diff, open_starts[valid], 1)
     np.add.at(open_diff, open_ends[valid], -1)
 
-    # cumsum turns +1/-1 markers into per-bucket counts; the last column only absorbs open-ended spans.
-    return np.cumsum(open_diff[:-1]), np.cumsum(diff[:, :-1], axis=1).sum(axis=0)
+    if distinct_items:
+        assigned = _distinct_assigned_counts(df[item_column].to_numpy(), n, events)
+    else:
+        assignee_rows, assignees = pd.factorize(df["assignee"], use_na_sentinel=False)
+        diff = _assignment_diff(assignee_rows, len(assignees), n, events)
+        assigned = np.cumsum(diff[:, :-1], axis=1).sum(axis=0)
+    return np.cumsum(open_diff[:-1]), assigned
 
 
 def contributor_assignment_counts(df, df_assign, contributors):
@@ -63,6 +88,7 @@ def contributor_assignment_counts(df, df_assign, contributors):
     # One diff row per contributor, in the order of `contributors`.
     contributor_index = {contrib: index for index, contrib in enumerate(contributors)}
     contributor_rows = df["assignee"].map(contributor_index).to_numpy()
-    *_, diff = _assignment_diff(df, df_assign, contributor_rows, len(contributors))
+    *_, events = _assignment_events(df, df_assign)
+    diff = _assignment_diff(contributor_rows, len(contributors), len(df_assign), events)
     # Clamp at 0 per contributor and bucket, as the old per-contributor count did.
     return np.maximum(np.cumsum(diff[:, :-1], axis=1), 0)
