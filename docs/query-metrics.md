@@ -21,8 +21,8 @@ Prometheus provides time-windowed rates and increases.
 
 ## Enabling the endpoint
 
-Set `QUERY_METRICS_TOKEN` to a long random token in `.env` and recreate the services that
-use it:
+Set `QUERY_METRICS_TOKEN` to a long random token in `.env`, without quotes, and recreate the
+services that use it:
 
 ```sh
 docker compose up -d --force-recreate app-server worker-query worker-callback
