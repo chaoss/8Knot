@@ -190,7 +190,6 @@ def process_data(df: pd.DataFrame, interval, action):
     df = df.drop_duplicates(subset=["cntrb_id", "_period"], keep="first")
     df["created_at"] = df["_period"].dt.start_time
     df = df.drop(columns=["_period"])
-    print(df)
 
     return df
 

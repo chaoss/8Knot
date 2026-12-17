@@ -13,23 +13,15 @@ import cache_manager.cache_facade as cf
 def pr_response_query(self, repos):
     """
     (Worker Query)
-    Executes SQL query against Augur database for contributor data.
+    Caches PR messages (comments and reviews) for the given repos from the CollectOSS database.
 
-    This query gets the messages that are in response to a pr if any exists,
-    if not the msg_timestamp is null. It takes in the data
-    of the comments (messages) on prs and pr reviews for each pr if it exists.
-
-    explorer_pr_response is a materialized view on the database for quicker run time and
-    may not be in your augur database. The SQL query content can be found
-    in docs/materialized_views/explorer_pr_response.sql
+    Reads the explorer_pr_response materialized view
+    (docs/materialized_views/explorer_pr_reponse.sql); PRs without messages have a null
+    msg_timestamp. The view is joined through pull_requests so the query can use the
+    view's (pull_request_id, id) index; a filter on the view's repo id alone cannot.
 
     Args:
-    -----
-        repo_ids ([str]): repos that SQL query is executed on.
-
-    Returns:
-    --------
-        dict: Results from SQL query, interpreted from pd.to_dict('records')
+        repos ([int]): repo ids to query.
     """
     logging.warning(f"{pr_response_query.__name__}_DATA_QUERY - START")
 
@@ -38,11 +30,14 @@ def pr_response_query(self, repos):
 
     query_string = """
                     SELECT
-                        *
+                        epr.*
                     FROM
-                        explorer_pr_response epr
+                        pull_requests pr
+                    JOIN explorer_pr_response epr
+                        ON epr.pull_request_id = pr.pull_request_id
+                        AND epr.id = pr.repo_id
                     WHERE
-                        epr.ID in %s
+                        pr.repo_id in %s
                 """
 
     func_name = pr_response_query.__name__

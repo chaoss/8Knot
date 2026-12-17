@@ -32,3 +32,15 @@ bound database work and clean up abandoned sessions after an instance disappears
 they do not implement cancellation on browser navigation.
 
 Existing database credential variables retain their `AUGUR_*` names.
+
+## Query metrics
+
+Optional recording of query timings and search counts in the existing `redis-users`
+service, exposed as Prometheus text at `GET /metrics`. Recording is off unless
+`QUERY_METRICS_TOKEN` is set:
+
+- `QUERY_METRICS_TOKEN`: bearer token required to scrape `/metrics`. Default: unset
+  (recording off and the endpoint returns 404).
+
+See [docs/query-metrics.md](query-metrics.md) for what is recorded and how Prometheus
+scrapes it.

@@ -13,7 +13,6 @@ from .index_components import (
     create_sidebar,
     create_main_layout,
     create_app_stores,
-    create_storage_quota_script,
     initialize_components,
 )
 
@@ -29,6 +28,10 @@ from .login_utils import (
     create_login_navbar,
     is_login_enabled,
 )
+
+# Share-link modal — own module; must stay out of `create_app_stores()`
+# (mixing share UI into the stores list broke page rendering).
+from .share_components import create_share_modal
 
 # Note: Welcome sections are now imported in pages/landing/landing.py
 
@@ -113,9 +116,8 @@ initialize_components(search_bar)
 layout = html.Div(
     dbc.Container(
         [
-            # Application stores and scripts
+            # Application stores
             *create_app_stores(),
-            create_storage_quota_script(),
             # Login banner overlay
             login_banner if login_banner else html.Div(),
             # Main application structure
@@ -131,6 +133,7 @@ layout = html.Div(
                 justify="start",
             ),
             navbar_bottom,
+            create_share_modal(),
         ],
         fluid=True,
         className="dbc app-main-container",

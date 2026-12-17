@@ -4,6 +4,7 @@ Connection Common file - accessing environment variables
 
 import os
 import time
+from urllib.parse import quote
 
 from psycopg2.extensions import make_dsn
 
@@ -36,3 +37,7 @@ cache_cx_string = make_dsn(
     host=env_host,
     port=env_port,
 )
+
+# URI form of the same connection, used by Polars (ADBC driver) in cache_facade.retrieve_from_cache_pl;
+# user and password are URL-encoded so special characters don't break the URI
+cache_uri = f"postgresql://{quote(env_user, safe='')}:{quote(env_password, safe='')}@{env_host}:{env_port}/{env_dbname}"

@@ -1,5 +1,7 @@
 services:
   db-init:
+    image: localhost/8knot:dev
+    pull_policy: build
     build:
       context: .
       dockerfile: ./docker/Dockerfile
@@ -29,9 +31,8 @@ services:
       - "8080:8080"  # bound to host port, exposed app endpoint
 
   app-server:
-    build:
-      context: .
-      dockerfile: ./docker/Dockerfile
+    image: localhost/8knot:dev
+    pull_policy: never
     command:
       [
         "gunicorn",
@@ -68,16 +69,11 @@ services:
         condition: service_completed_successfully
     env_file:
       - .env
-    environment:
-      - EIGHTKNOT_SEARCHBAR_OPTS_SORT=shortest  # Try different options: shortest, longest, alphabetical
-      - EIGHTKNOT_SEARCHBAR_OPTS_MAX_RESULTS=20000  # Maximum number of results to return (org and repo)
-      - EIGHTKNOT_SEARCHBAR_OPTS_MAX_REPOS=19500  # Max number of repos
     restart: always
 
   worker-callback:
-    build:
-      context: .
-      dockerfile: ./docker/Dockerfile
+    image: localhost/8knot:dev
+    pull_policy: never
     command: ["celery", "-A", "app:celery_app", "worker", "--loglevel=INFO", "--concurrency=8", "--time-limit=700", "--soft-time-limit=630"]
     depends_on:
       redis-broker:
@@ -93,9 +89,8 @@ services:
     restart: always
 
   worker-query:
-    build:
-      context: .
-      dockerfile: ./docker/Dockerfile
+    image: localhost/8knot:dev
+    pull_policy: never
     command:
       [
         "celery",

@@ -28,5 +28,5 @@ def get_bots_list():
     # reformat cntrb_id
     df["cntrb_id"] = df["cntrb_id"].astype(str)
     df["cntrb_id"] = df["cntrb_id"].str[:15]
-    bots_list = df["cntrb_id"].tolist()
+    bots_list = set(df["cntrb_id"].tolist())
     return bots_list
