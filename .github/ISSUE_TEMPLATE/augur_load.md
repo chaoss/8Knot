@@ -7,4 +7,4 @@ assignees: ''
 
 ---
 
-**List the direct Git links to be added to our Augur database**
+**List the direct Git links to be added to our CollectOSS database**
