@@ -46,14 +46,14 @@ def package_version_query(self, repos):
                 FROM
                     repo_deps_libyear rdl
                 WHERE
-                    repo_id IN %s
+                    repo_id IN %(repo_ids)s
                     AND
                     (rdl.repo_id, rdl.data_collection_date) IN (
                         SELECT DISTINCT ON (repo_id)
                             repo_id, data_collection_date
                         FROM repo_deps_libyear
                         WHERE
-                            repo_id IN %s
+                            repo_id IN %(repo_ids)s
                         ORDER BY repo_id, data_collection_date DESC
                     ) AND
                     rdl.libyear >= 0
@@ -62,6 +62,6 @@ def package_version_query(self, repos):
     func_name = package_version_query.__name__
 
     # raises Exception on failure. Returns nothing.
-    cf.caching_wrapper(func_name=func_name, query=query_string, repolist=repos, n_repolist_uses=2)
+    cf.caching_wrapper(func_name=func_name, query=query_string, repolist=repos)
 
     logging.warning(f"{package_version_query.__name__} COLLECTION - END")

@@ -37,7 +37,7 @@ def cntrb_per_file_query(self, repos):
                 FROM
                     explorer_cntrb_per_file
                 WHERE
-                    repo_id in %s
+                    repo_id in %(repo_ids)s
                 """
 
     func_name = cntrb_per_file_query.__name__

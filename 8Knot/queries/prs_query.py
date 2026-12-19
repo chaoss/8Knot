@@ -32,7 +32,7 @@ def prs_query(self, repos):
                     WITH merged_events AS (
                         SELECT pull_request_id, cntrb_id
                         FROM pull_request_events
-                        WHERE repo_id IN %s AND action = 'merged'
+                        WHERE repo_id IN %(repo_ids)s AND action = 'merged'
                     )
                     SELECT
                         r.repo_id,
@@ -50,7 +50,7 @@ def prs_query(self, repos):
                     LEFT JOIN merged_events pre
                         ON pr.pull_request_id = pre.pull_request_id
                     WHERE
-                        r.repo_id IN %s
+                        r.repo_id IN %(repo_ids)s
                         and pr.pr_created_at < now()
                         and (pr.pr_closed_at < now() or pr.pr_closed_at IS NULL)
                         and (pr.pr_merged_at < now() or pr.pr_merged_at IS NULL)
@@ -66,7 +66,6 @@ def prs_query(self, repos):
         func_name=func_name,
         query=query_string,
         repolist=repos,
-        n_repolist_uses=2,
     )
     """
     Old post-processing steps:

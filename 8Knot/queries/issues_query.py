@@ -35,7 +35,7 @@ def issues_query(self, repos):
                             issue_id,
                             STRING_AGG(label_text, ', ') AS labels
                         FROM issue_labels
-                        WHERE repo_id IN %s
+                        WHERE repo_id IN %(repo_ids)s
                         GROUP BY issue_id
                     )
                     SELECT
@@ -55,7 +55,7 @@ def issues_query(self, repos):
                         JOIN issues i ON r.repo_id = i.repo_id
                         LEFT JOIN labels_agg la ON i.issue_id = la.issue_id
                     WHERE
-                        r.repo_id in %s
+                        r.repo_id in %(repo_ids)s
                         and i.pull_request_id is null
                         and i.created_at < now()
                         -- NULL closed_at means still open
@@ -70,7 +70,6 @@ def issues_query(self, repos):
         func_name=func_name,
         query=query_string,
         repolist=repos,
-        n_repolist_uses=2,
     )
 
     logging.warning(f"{issues_query.__name__} COLLECTION - END")

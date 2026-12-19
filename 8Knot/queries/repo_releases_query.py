@@ -39,7 +39,7 @@ def repo_releases_query(self, repos):
                 FROM
                     releases r
                 WHERE
-                    repo_id IN %s AND
+                    repo_id IN %(repo_ids)s AND
                     release_published_at IS NOT NULL
                 ORDER BY release_published_at DESC
                 """

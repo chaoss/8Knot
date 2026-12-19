@@ -40,7 +40,7 @@ def repo_languages_query(self, repos):
                         code_lines,
                         files
                     FROM explorer_repo_languages
-                    WHERE repo_id in %s
+                    WHERE repo_id in %(repo_ids)s
                 """
 
     func_name = repo_languages_query.__name__

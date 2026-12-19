@@ -40,12 +40,12 @@ def ossf_score_query(self, repos):
                 JOIN (
                     SELECT repo_id, MAX(data_collection_date) AS max_date
                     FROM repo_deps_scorecard
-                    WHERE repo_id IN %s
+                    WHERE repo_id IN %(repo_ids)s
                     GROUP BY repo_id
                 ) latest
                 ON latest.repo_id = rds.repo_id
                 AND latest.max_date = rds.data_collection_date
-                WHERE rds.repo_id IN %s
+                WHERE rds.repo_id IN %(repo_ids)s
                 """
 
     func_name = ossf_score_query.__name__
@@ -55,7 +55,6 @@ def ossf_score_query(self, repos):
         func_name=func_name,
         query=query_string,
         repolist=repos,
-        n_repolist_uses=2,
     )
 
     logging.warning(f"{ossf_score_query.__name__} COLLECTION - END")
