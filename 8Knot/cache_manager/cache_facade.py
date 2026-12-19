@@ -26,7 +26,7 @@ collectoss = CollectOSSManager(worker_query=True)
 
 def cache_query_results(
     query: str,
-    vars: tuple[tuple],
+    vars: dict[str, tuple],
     target_table: str,
     bookkeeping_data: tuple[dict],
     server_pagination=2000,
@@ -37,7 +37,7 @@ def cache_query_results(
 
     Args:
         query (str): _description_
-        vars (tuple(tuple)): _description_
+        vars (dict[str, tuple]): _description_
         target_table (str): _description_
         bookkeeping_data (tuple(dict)): _description_
         server_pagination (int, optional): _description_. Defaults to 2000.
@@ -146,16 +146,14 @@ def get_uncached(func_name: str, repolist: list[int]) -> list[int]:  # or None
             return not_cached
 
 
-def caching_wrapper(func_name: str, query: str, repolist: list[int], n_repolist_uses=1) -> None:
+def caching_wrapper(func_name: str, query: str, repolist: list[int]) -> None:
     """Combines steps of (1) identifying which repos aren't already cached and
     (2) querying + caching repos those repos.
 
     Args:
         func_name (str): literal name of querying function for bookkeeping
-        query (str): sql query as a string
+        query (str): sql query as a string using the named `%(repo_ids)s` placeholder
         repolist (list[int]): list of repos requested by user.
-        n_repolist_uses (int): if the repolist is used more than once in the query, simply inject it again.
-                                TODO: remove this hack and parameterize queries by name
 
     Raises:
         Exception: If a step fails, will print exception and re-raise.
@@ -173,15 +171,14 @@ def caching_wrapper(func_name: str, query: str, repolist: list[int], n_repolist_
         else:
             logging.warning(f"{func_name} COLLECTION - CACHING {len(uncached_repos)} NEW REPOS")
 
-            # inject the repolist multiple times because the SQL uses it more
-            # than once and the wildcard %s are ordered.
-            uncached_repos: tuple[tuple] = tuple([tuple(uncached_repos) for _ in range(n_repolist_uses)])
+            # pass the repolist as a named parameter so queries can reference it multiple times
+            query_vars: dict[str, tuple] = {"repo_ids": tuple(uncached_repos)}
 
         # STEP 2: Query for those repos
         logging.warning(f"{func_name} COLLECTION - EXECUTING CACHING QUERY")
         cache_query_results(
             query=query,
-            vars=uncached_repos,
+            vars=query_vars,
             target_table=func_name,
             bookkeeping_data=tuple({"cache_func": func_name, "repo_id": r} for r in repolist),
         )

@@ -37,7 +37,7 @@ def pr_response_query(self, repos):
                         ON epr.pull_request_id = pr.pull_request_id
                         AND epr.id = pr.repo_id
                     WHERE
-                        pr.repo_id in %s
+                        pr.repo_id in %(repo_ids)s
                 """
 
     func_name = pr_response_query.__name__

@@ -40,7 +40,7 @@ def affiliation_query(self, repos):
                             c.action
                         FROM explorer_contributor_actions c
                         WHERE
-                            c.repo_id IN %s
+                            c.repo_id IN %(repo_ids)s
                             -- same as timezone('utc', created_at) < now(), without converting every row
                             AND c.created_at < (now() AT TIME ZONE 'utc')
                     ),

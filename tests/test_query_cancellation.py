@@ -95,9 +95,8 @@ class QueryCancellationTest(unittest.TestCase):
         with patch.object(self.cf, "execute_values", wraps=self.cf.execute_values) as insert:
             self.cf.caching_wrapper(
                 "query_cache",
-                "SELECT 1, x FROM generate_series(1, 5001) AS x WHERE 1 IN %s AND 1 IN %s",
+                "SELECT 1, x FROM generate_series(1, 5001) AS x WHERE 1 IN %(repo_ids)s AND 1 IN %(repo_ids)s",
                 [1],
-                n_repolist_uses=2,
             )
             batches = [len(call.kwargs["argslist"]) for call in insert.call_args_list]
         self.assertTrue(cursors and all(cursors), "Source query must use a named, server-side cursor")
@@ -115,7 +114,7 @@ class QueryCancellationTest(unittest.TestCase):
                 "query_cache",
                 """SELECT 1, x FROM generate_series(1, 2001) AS x
                    CROSS JOIN LATERAL pg_sleep(CASE WHEN x = 2001 THEN 1 ELSE 0 END)
-                   WHERE 1 IN %s""",
+                   WHERE 1 IN %(repo_ids)s""",
                 [1],
             )
 

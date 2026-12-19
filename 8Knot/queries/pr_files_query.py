@@ -36,7 +36,7 @@ def pr_file_query(self, repos):
                     FROM
                         explorer_pr_files
                     WHERE
-                        repo_id IN %s
+                        repo_id IN %(repo_ids)s
                 """
 
     func_name = pr_file_query.__name__

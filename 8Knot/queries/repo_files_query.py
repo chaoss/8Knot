@@ -42,7 +42,7 @@ def repo_files_query(self, repos):
                     FROM
                         explorer_repo_files
                     WHERE
-                        id IN %s
+                        id IN %(repo_ids)s
                         AND repo_name IS NOT NULL
                         AND repo_path IS NOT NULL
                 """

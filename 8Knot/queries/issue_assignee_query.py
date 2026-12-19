@@ -44,7 +44,7 @@ def issue_assignee_query(self, repos):
                         ON ia.issue_id = i.issue_id
                         AND ia.id = i.repo_id
                     WHERE
-                        i.repo_id in %s
+                        i.repo_id in %(repo_ids)s
                         and ia.created < now()
                         -- NULL means still open or never assigned
                         and (ia.closed < now() or ia.closed IS NULL)

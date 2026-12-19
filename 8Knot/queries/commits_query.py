@@ -47,7 +47,7 @@ def commits_query(self, repos):
                     JOIN commits c
                         ON r.repo_id = c.repo_id
                     WHERE
-                        c.repo_id in %s
+                        c.repo_id in %(repo_ids)s
                         and timezone('utc', c.cmt_author_timestamp) < now()
                         and timezone('utc', c.cmt_committer_timestamp) < now()
                         -- Above queries are always non-null so we don't have to check them.

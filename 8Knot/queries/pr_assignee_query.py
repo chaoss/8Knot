@@ -44,7 +44,7 @@ def pr_assignee_query(self, repos):
                         ON pa.pull_request_id = pr.pull_request_id
                         AND pa.id = pr.repo_id
                     WHERE
-                        pr.repo_id in %s
+                        pr.repo_id in %(repo_ids)s
                         and pa.created < now()
                         -- NULL means still open or never assigned
                         and (pa.closed < now() or pa.closed IS NULL)

@@ -44,13 +44,13 @@ def repo_info_query(self, repos):
                 FROM
                     repo_info ri
                 WHERE
-                    repo_id IN %s AND
+                    repo_id IN %(repo_ids)s AND
                     (repo_id, data_collection_date) IN (
                         SELECT DISTINCT ON (repo_id)
                             repo_id, data_collection_date
                         FROM repo_info
                         WHERE
-                            repo_id IN %s
+                            repo_id IN %(repo_ids)s
                         ORDER BY repo_id, data_collection_date DESC
                         )
                 """
@@ -58,6 +58,6 @@ def repo_info_query(self, repos):
     func_name = repo_info_query.__name__
 
     # raises Exception on failure. Returns nothing.
-    cf.caching_wrapper(func_name=func_name, query=query_string, repolist=repos, n_repolist_uses=2)
+    cf.caching_wrapper(func_name=func_name, query=query_string, repolist=repos)
 
     logging.warning(f"{repo_info_query.__name__} COLLECTION - END")
