@@ -13,7 +13,6 @@ the neighbor 'app_callbacks.py' file.
 """
 
 import os
-import sys
 import logging
 import hmac
 import dash
@@ -45,10 +44,8 @@ try:
     # create engine. fails if test connection to DB fails.
     engine = augur.get_engine()
 
-except KeyError:
-    sys.exit(1)
-except SQLAlchemyError:
-    sys.exit(1)
+except (KeyError, SQLAlchemyError) as e:
+    raise SystemExit(1) from e
 
 # Require a successful sync before serving: an older populated index would not trigger empty-table recovery.
 try:
