@@ -15,8 +15,7 @@ permissions: {}
 jobs:
   test-e2e-podman:
     name: End-to-end test (Podman)
-    # ubuntu-latest (26.04) breaks rootless Podman network teardown
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Remove unnecessary files from the base image
         run: |
