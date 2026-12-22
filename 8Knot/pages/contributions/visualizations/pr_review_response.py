@@ -41,7 +41,6 @@ gc_pr_review_response = VisualizationAIO(
                 step=1,
                 value=2,
                 size="sm",
-                style={"width": "80px"},
                 className="dark-input",
             ),
             className="me-2",
