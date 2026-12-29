@@ -116,6 +116,8 @@ gc_VISUALIZATION = VisualizationAIO(
                         max=120,
                         step=1,
                         value=7,
+                        size="sm",
+                        className="dark-input",
                     ),
                     className="me-2",
                     width=2,

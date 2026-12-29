@@ -65,7 +65,6 @@ gc_org_core_contributors = VisualizationAIO(
                         step=1,
                         value=3,
                         size="sm",
-                        style={"width": "80px"},
                         className="dark-input",
                     ),
                     className="me-2",
@@ -85,7 +84,6 @@ gc_org_core_contributors = VisualizationAIO(
                         clearable=True,
                         className="dark-date-picker",
                     ),
-                    # style={"marginTop": "1.7rem"},
                     width=7,
                 ),
                 dbc.Col(
