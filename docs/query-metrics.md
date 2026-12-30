@@ -32,6 +32,46 @@ When the variable is unset or empty, recording is disabled and `/metrics` return
 When it is set, every scrape must send `Authorization: Bearer <token>`; missing or wrong tokens
 receive 401. If Redis cannot be read during a scrape, the endpoint returns 503.
 
+## Production deployment on OpenShift
+
+The app-server and both workers read their environment from the `augur-config` secret, so
+the token goes there. The commands below use the production namespace, `prod-eightknot`; for
+the development deployment use `dev-eightknot`.
+
+1. Add a random token to the secret:
+
+   ```sh
+   oc -n prod-eightknot patch secret augur-config \
+     -p "{\"stringData\":{\"QUERY_METRICS_TOKEN\":\"$(openssl rand -hex 32)\"}}"
+   ```
+
+2. Restart the three deployments. Running pods do not pick up changes to a secret:
+
+   ```sh
+   oc -n prod-eightknot rollout restart deployment/eightknot-app-server \
+     deployment/eightknot-worker-query deployment/eightknot-worker-callback
+   ```
+
+3. Check the endpoint. This prints metrics in Prometheus text format:
+
+   ```sh
+   TOKEN="$(oc -n prod-eightknot get secret augur-config \
+     -o jsonpath='{.data.QUERY_METRICS_TOKEN}' | base64 -d)"
+   curl -H "Authorization: Bearer $TOKEN" https://eightknot.osci.io/metrics
+   ```
+
+4. Give Prometheus the same token, as shown in the next section. From inside the cluster the
+   target is `eightknot-app-server.prod-eightknot.svc:8080`. Scrape the service, not each
+   pod: all replicas read the same Redis data, so scraping every pod counts it several times.
+
+The route also makes `/metrics` reachable from outside the cluster, so the token is what
+protects it. To turn recording off, remove the key and repeat step 2:
+
+```sh
+oc -n prod-eightknot patch secret augur-config --type=json \
+  -p '[{"op":"remove","path":"/data/QUERY_METRICS_TOKEN"}]'
+```
+
 ## Prometheus scrape configuration
 
 The Prometheus instance in `chaoss/collectoss-monitoring` scrapes the endpoint. Adapt the

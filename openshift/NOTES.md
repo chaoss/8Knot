@@ -60,6 +60,9 @@ You may need to update the following secrets with your account info:
 - augur-config
 - eightknot-redis
 
+To enable the `/metrics` endpoint, add `QUERY_METRICS_TOKEN` to `augur-config`. See
+[docs/query-metrics.md](../docs/query-metrics.md#production-deployment-on-openshift).
+
 ## DNS Records
 
 See [Example](https://gitlab.com/osci/community-cage-infra-dns/-/merge_requests/49/diffs)
